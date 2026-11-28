@@ -437,10 +437,12 @@ function WhatsAppConnect() {
   }, []);
 
   const handleDisconnectCloud = async (phoneNumberId) => {
-    if (!window.confirm('Disconnect this WhatsApp number? Messages and automations for this number will stop. Other connected numbers will remain available.')) return;
+    if (!window.confirm('Disconnect this WhatsApp number? This removes it from Kwickbot and unsubscribes Meta webhooks. For WhatsApp Business App (Coexistence) numbers, you will also be shown the phone step to unlink from Meta.')) return;
     try {
       setActionLoading(true);
       setDisconnectingPhoneId(phoneNumberId);
+      setHistorySyncNotice('');
+      setHistorySyncError('');
       const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
       const response = await fetch(`${BASE_URL}/api/webhook/disconnect`, {
         method: 'POST',
@@ -450,16 +452,16 @@ function WhatsAppConnect() {
         },
         body: JSON.stringify({ phoneNumberId })
       });
+      const result = await response.json().catch(() => ({}));
       if (response.ok) {
-        alert('WhatsApp connection disconnected successfully!');
+        setHistorySyncNotice(result.message || 'WhatsApp connection disconnected successfully.');
         await fetchCloudStatus();
       } else {
-        const result = await response.json().catch(() => ({}));
-        alert(result.error || 'Failed to disconnect WhatsApp');
+        setHistorySyncError(result.error || 'Failed to disconnect WhatsApp');
       }
     } catch (err) {
       console.error(err);
-      alert('Error disconnecting WhatsApp');
+      setHistorySyncError('Error disconnecting WhatsApp');
     } finally {
       setActionLoading(false);
       setDisconnectingPhoneId(null);

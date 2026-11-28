@@ -898,10 +898,65 @@ exports.disconnectWhatsApp = async (req, res) => {
       return res.status(404).json({ success: false, error: 'WhatsApp connection not found' });
     }
 
+    const { getReceivingWhatsappCredentials } = require('../../services/whatsappConnectionLimit');
+    const targetCredentials = phoneNumberId ? getReceivingWhatsappCredentials(admin, phoneNumberId) : null;
+    const remainingConnections = connections.filter(connection => connection.phoneNumberId !== phoneNumberId);
+
+    let isCoexistence = false;
+    let deregistered = false;
+    let webhookUnsubscribed = false;
+
+    if (phoneNumberId && targetCredentials?.accessToken) {
+      const axios = require('axios');
+      const headers = { Authorization: `Bearer ${targetCredentials.accessToken}` };
+
+      try {
+        const phoneMetaRes = await axios.get(`https://graph.facebook.com/v25.0/${phoneNumberId}`, {
+          params: { fields: 'is_on_biz_app' },
+          headers,
+          timeout: 5000
+        });
+        isCoexistence = phoneMetaRes.data?.is_on_biz_app === true;
+      } catch (metaCheckErr) {
+        console.warn(`⚠️ [Disconnect] Could not check is_on_biz_app for ${phoneNumberId}:`, metaCheckErr.response?.data?.error?.message || metaCheckErr.message);
+      }
+
+      if (!isCoexistence) {
+        try {
+          await axios.post(
+            `https://graph.facebook.com/v25.0/${phoneNumberId}/deregister`,
+            {},
+            { headers, timeout: 5000 }
+          );
+          deregistered = true;
+          console.log(`🔌 [Disconnect] Deregistered Cloud API phone ${phoneNumberId} on Meta`);
+        } catch (deregisterErr) {
+          console.warn(`⚠️ [Disconnect] Meta deregister skipped/failed for ${phoneNumberId}:`, deregisterErr.response?.data?.error?.message || deregisterErr.message);
+        }
+      }
+
+      const targetWabaId = targetCredentials.businessAccountId || admin.whatsappBusinessAccountId;
+      const wabaStillUsed = targetWabaId && remainingConnections.some(
+        connection => connection.isActive !== false && String(connection.businessAccountId || '') === String(targetWabaId)
+      );
+      if (targetWabaId && !wabaStillUsed) {
+        try {
+          await axios.delete(`https://graph.facebook.com/v25.0/${targetWabaId}/subscribed_apps`, {
+            params: { access_token: targetCredentials.accessToken },
+            timeout: 5000
+          });
+          webhookUnsubscribed = true;
+          console.log(`🔌 [Disconnect] Unsubscribed Kwickbot webhook from Meta WABA ${targetWabaId}`);
+        } catch (unsubErr) {
+          console.warn(`⚠️ [Disconnect] Meta webhook unsubscribe skipped/failed for WABA ${targetWabaId}:`, unsubErr.response?.data?.error?.message || unsubErr.message);
+        }
+      }
+    }
+
     // Embedded signup stores a second copy of the token in this array. Clear
     // that copy too; otherwise developer API calls can still use a supposedly
     // disconnected phone number and the plan's connection slot stays occupied.
-    admin.whatsappConnections = connections.filter(connection => connection.phoneNumberId !== phoneNumberId);
+    admin.whatsappConnections = remainingConnections;
 
     if (!primaryPhoneId || primaryPhoneId === phoneNumberId) {
       const nextConnection = admin.whatsappConnections.find(connection => connection.isActive !== false);
@@ -919,7 +974,15 @@ exports.disconnectWhatsApp = async (req, res) => {
 
     res.json({
       success: true,
-      message: 'WhatsApp disconnected successfully'
+      message: isCoexistence
+        ? 'Disconnected from Kwickbot and unsubscribed Meta webhooks. To completely unlink from Meta, also open WhatsApp Business App > Settings > Account > Business Platform > Disconnect on your phone.'
+        : 'WhatsApp disconnected successfully',
+      meta: {
+        isCoexistence,
+        deregistered,
+        webhookUnsubscribed,
+        requiresMobileAppDisconnect: isCoexistence
+      }
     });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });

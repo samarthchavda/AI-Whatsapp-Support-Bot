@@ -76,3 +76,9 @@ backend/scratch/
 new-database/
 docs/postgres-migration-review.md
 .claude/
+
+# Heavy documentation PDFs (kept in frontend/public/guide/ for web access)
+docs/*.pdf
+docs/brand/social/
+backend/uploads/knowledge-base/
+backend/uploads/*.pdf

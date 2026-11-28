@@ -127,10 +127,15 @@ exports.getTemplates = async (req, res) => {
     // Strict constraint: If the merchant has NOT connected an e-commerce store,
     // do not show e-commerce templates or mapped event templates in the UI.
     try {
-      const { hasActiveEcommerceStore } = require('../../services/ecommerceTemplateService');
+      const { hasActiveEcommerceStore, provisionEcommerceTemplates } = require('../../services/ecommerceTemplateService');
       const hasStore = await hasActiveEcommerceStore(req.admin._id || req.admin.id);
       if (!hasStore && Array.isArray(templates)) {
         templates = templates.filter(t => !t.isEcommerceTemplate && !t.mappedEvent);
+      } else if (hasStore) {
+        // If merchant has active store and WhatsApp is connected, ensure templates are provisioned in background
+        provisionEcommerceTemplates(req.admin._id || req.admin.id).catch(e => {
+          console.warn('Background e-commerce template check notice:', e.message);
+        });
       }
     } catch (storeCheckErr) {
       console.warn('Notice checking active store for template visibility:', storeCheckErr.message);

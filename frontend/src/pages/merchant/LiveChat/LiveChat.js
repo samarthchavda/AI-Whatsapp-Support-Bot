@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { FaPaperPlane, FaRobot, FaUser, FaCircle, FaSearch, FaPhone, FaCommentDots, FaPaperclip, FaSmile, FaDownload, FaFileAlt, FaTimes, FaSync } from 'react-icons/fa';
+import { FaPaperPlane, FaRobot, FaUser, FaCircle, FaSearch, FaPhone, FaCommentDots, FaPaperclip, FaSmile, FaDownload, FaFileAlt, FaTimes, FaSync, FaImage, FaVideo, FaVolumeUp, FaExclamationCircle } from 'react-icons/fa';
 import io from 'socket.io-client';
 import api from '../../../services/api';
-import { getConversations, getConversationById, getConversationsByPhone, sendConversationMessage, updateConversation, syncChatHistory } from '../../../services/api';
+import { getConversations, getConversationById, getConversationsByPhone, sendConversationMessage, updateConversation, syncChatHistory, reactToConversationMessage } from '../../../services/api';
 import './LiveChat.css';
 
 const SOCKET_URL = process.env.REACT_APP_API_URL?.replace('/api', '') || (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? 'http://localhost:5001' : window.location.origin);
@@ -15,11 +15,73 @@ const AVATAR_COLORS = [
   'linear-gradient(135deg, #3b82f6, #1d4ed8)'
 ];
 
-const QUICK_EMOJIS = ['😊', '👍', '🙏', '❤️', '🎉', '✅', '👋', '🙂'];
+const REACTION_OPTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+const EMOJI_GROUPS = [
+  {
+    label: 'Smileys',
+    emojis: ['😊', '😁', '😂', '🥰', '😍', '🤩', '🥳', '😎', '🙂', '😉', '😌', '😔', '😢', '😮', '🤔', '😅']
+  },
+  {
+    label: 'Hands & Reactions',
+    emojis: ['👍', '👎', '🙏', '👏', '🤝', '👋', '✌️', '👌', '💪', '🙌', '☝️', '🫶', '❤️', '🧡', '💚', '💙']
+  },
+  {
+    label: 'Business & Support',
+    emojis: ['✅', '✨', '🎉', '🔥', '⭐', '💯', '📦', '🚚', '🛍️', '💳', '🧾', '📞', '💬', '⏰', '📍', '🎁']
+  }
+];
+
+function MessageStatusTicks({ status = 'sent' }) {
+  if (status === 'failed') {
+    return (
+      <span className="msg-tick msg-tick-failed" title="Failed to send" aria-label="Failed">
+        <FaExclamationCircle aria-hidden="true" />
+      </span>
+    );
+  }
+  if (status === 'delivered' || status === 'read') {
+    const isRead = status === 'read';
+    return (
+      <span
+        className={`msg-tick ${isRead ? 'msg-tick-read' : 'msg-tick-delivered'}`}
+        title={isRead ? 'Seen' : 'Delivered'}
+        aria-label={isRead ? 'Seen' : 'Delivered'}
+      >
+        <svg viewBox="0 0 18 11" width="16" height="10" fill="none" aria-hidden="true">
+          <path d="M1 5.6L4.3 9L11.2 1.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M6.2 5.6L9.5 9L16.5 1.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    );
+  }
+  return (
+    <span className="msg-tick msg-tick-sent" title="Sent" aria-label="Sent">
+      <svg viewBox="0 0 14 11" width="13" height="10" fill="none" aria-hidden="true">
+        <path d="M1.2 5.6L4.7 9L12.5 1.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
+const isHiddenSystemPlaceholder = (msg) =>
+  !msg?.media?.id && /^\[(ERRORS|UNSUPPORTED)\]$/i.test(String(msg?.content || '').trim());
+
+const cleanMediaCaption = (msg) => {
+  const raw = String(msg?.content || '').trim();
+  if (!raw || !msg?.media) return raw;
+  if (msg.media.type === 'document' && raw === msg.media.filename) return '';
+  const cleaned = raw.replace(/^\[(image|video|audio|document|sticker)\]\s*/i, '').trim();
+  if (/^Attachment received$/i.test(cleaned)) return '';
+  return cleaned;
+};
 
 function MessageMedia({ conversationId, message }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState(false);
+  const mediaType = message.media?.type || 'document';
+  const filename = message.media?.filename;
+
   useEffect(() => {
     let active = true;
     let objectUrl = '';
@@ -28,13 +90,51 @@ function MessageMedia({ conversationId, message }) {
       .catch(() => { if (active) setError(true); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [conversationId, message._id]);
-  if (error) return <span className="chat-media-error">Attachment unavailable</span>;
+
+  if (error) {
+    const typeLabel = mediaType === 'image' ? 'Photo'
+      : mediaType === 'sticker' ? 'Sticker'
+      : mediaType === 'video' ? 'Video'
+      : mediaType === 'audio' ? 'Audio'
+      : (filename || 'Document');
+    const Icon = mediaType === 'image' || mediaType === 'sticker' ? FaImage
+      : mediaType === 'video' ? FaVideo
+      : mediaType === 'audio' ? FaVolumeUp
+      : FaFileAlt;
+    return (
+      <div className="chat-media-fallback">
+        <Icon aria-hidden="true" />
+        <div>
+          <strong>{typeLabel}</strong>
+          <span>Media unavailable or expired on WhatsApp</span>
+        </div>
+      </div>
+    );
+  }
   if (!url) return <span className="chat-media-loading">Loading attachment…</span>;
-  const { type, filename } = message.media;
-  if (type === 'image' || type === 'sticker') return <img className="chat-media-image" src={url} alt={filename || 'WhatsApp image'} />;
-  if (type === 'video') return <video className="chat-media-video" src={url} controls preload="metadata" />;
-  if (type === 'audio') return <audio className="chat-media-audio" src={url} controls preload="metadata" />;
-  return <a className="chat-media-document" href={url} download={filename || 'attachment'}><FaFileAlt /> {filename || 'Document'} <FaDownload /></a>;
+  if (mediaType === 'image' || mediaType === 'sticker') {
+    return (
+      <a className="chat-media-link" href={url} target="_blank" rel="noopener noreferrer" title="Open full image">
+        <img className={`chat-media-image ${mediaType === 'sticker' ? 'chat-media-sticker' : ''}`} src={url} alt={filename || 'WhatsApp image'} />
+      </a>
+    );
+  }
+  if (mediaType === 'video') return <video className="chat-media-video" src={url} controls preload="metadata" />;
+  if (mediaType === 'audio') {
+    return (
+      <div className="chat-media-audio-card">
+        <FaVolumeUp aria-hidden="true" />
+        <audio className="chat-media-audio" src={url} controls preload="metadata" />
+      </div>
+    );
+  }
+  return (
+    <a className="chat-media-document-card" href={url} download={filename || 'attachment'}>
+      <span className="doc-icon"><FaFileAlt aria-hidden="true" /></span>
+      <span className="doc-name">{filename || 'Document'}</span>
+      <span className="doc-dl"><FaDownload aria-hidden="true" /></span>
+    </a>
+  );
 }
 
 function LiveChat() {
@@ -49,6 +149,7 @@ function LiveChat() {
   const [togglingBot, setTogglingBot] = useState(false);
   const [attachment, setAttachment] = useState(null);
   const [showEmojis, setShowEmojis] = useState(false);
+  const [activeReactionMessageId, setActiveReactionMessageId] = useState(null);
   const [sendError, setSendError] = useState('');
   const [syncingHistory, setSyncingHistory] = useState(false);
   const [syncNotice, setSyncNotice] = useState('');
@@ -181,10 +282,20 @@ function LiveChat() {
 
   useEffect(() => {
     const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
-    socket.on('new_message', (data) => {
+    const handleIncomingOrStatus = (data) => {
       fetchConversations();
-      if (selectedConversation && data && data.customerPhone === selectedConversation.customerPhone) {
+      if (selectedConversation && (!data?.customerPhone || data.customerPhone === selectedConversation.customerPhone)) {
         fetchMessages(selectedConversation);
+      }
+    };
+    socket.on('new_message', handleIncomingOrStatus);
+    socket.on('message_status_updated', handleIncomingOrStatus);
+    socket.on('conversation_updated', (updated) => {
+      if (updated && updated._id) {
+        setConversations((prev) => prev.map((c) => (c._id === updated._id ? updated : c)));
+        if (selectedConversation && selectedConversation._id === updated._id && Array.isArray(updated.messages)) {
+          setMessages(updated.messages);
+        }
       }
     });
     return () => socket.disconnect();
@@ -237,13 +348,46 @@ function LiveChat() {
     return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   };
 
+  const handleReactToMessage = async (msg, emoji) => {
+    if (!selectedConversation || !msg?._id) return;
+    const existingAgentReaction = (msg.reactions || []).find((r) => r.role === 'system');
+    const nextEmoji = existingAgentReaction?.emoji === emoji ? '' : emoji;
+    setActiveReactionMessageId(null);
+    setSendError('');
+    try {
+      const response = await reactToConversationMessage(selectedConversation._id, msg._id, nextEmoji);
+      const updatedConv = response.data?.data;
+      if (updatedConv && Array.isArray(updatedConv.messages)) {
+        setMessages(updatedConv.messages);
+        setConversations((prev) => prev.map((c) => (c._id === updatedConv._id ? updatedConv : c)));
+      } else {
+        await fetchMessages(selectedConversation);
+      }
+    } catch (error) {
+      setSendError(error.response?.data?.error || 'Could not send reaction. Please try again.');
+    }
+  };
+
+  const formatDateDivider = (date) => {
+    const d = new Date(date);
+    if (Number.isNaN(d.getTime())) return '';
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
   const formatMessageTime = (date) =>
     new Date(date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
   const lastMessagePreview = (conv) => {
-    if (!conv.messages?.length) return 'No messages yet';
-    const last = conv.messages[conv.messages.length - 1];
-    const text = last.content || (last.media ? 'Attachment' : '');
+    const visible = (conv.messages || []).filter((m) => !isHiddenSystemPlaceholder(m));
+    if (!visible.length) return 'No messages yet';
+    const last = visible[visible.length - 1];
+    const mediaLabels = { image: '📷 Photo', video: '🎥 Video', audio: '🎵 Audio', document: '📄 Document', sticker: '🩷 Sticker' };
+    const text = cleanMediaCaption(last) || (last.media ? (mediaLabels[last.media.type] || '📎 Attachment') : '');
     return text.length > 48 ? `${text.substring(0, 48)}…` : text;
   };
 
@@ -412,53 +556,123 @@ function LiveChat() {
               </div>
 
               <div className="messages-area">
-                {messages.length === 0 ? (
-                  <div className="empty-messages">
-                    <p>No messages yet. Send a reply to start.</p>
-                  </div>
-                ) : (
-                  messages.map((msg, index) => (
-                    <div
-                      key={index}
-                      className={`message-bubble ${
-                        msg.role === 'user'
-                          ? 'customer-message'
-                          : msg.role === 'assistant'
-                          ? 'ai-message'
-                          : 'admin-message'
-                      }`}
-                    >
-                      <div className="message-header">
-                        <span className="message-sender">
-                          {msg.role === 'user' ? (
-                            <><FaUser /> {selectedConversation.customerName}</>
-                          ) : msg.role === 'assistant' ? (
-                            <><FaRobot /> AI Assistant</>
-                          ) : (
-                            <><FaUser /> You (Agent)</>
-                          )}
-                        </span>
-                        <span className="message-time">{formatMessageTime(msg.timestamp)}</span>
+                {(() => {
+                  const visibleMessages = messages.filter((msg) => !isHiddenSystemPlaceholder(msg));
+                  if (visibleMessages.length === 0) {
+                    return (
+                      <div className="empty-messages">
+                        <p>No messages yet. Send a reply to start.</p>
                       </div>
-                      {msg.media?.id && <MessageMedia conversationId={selectedConversation._id} message={msg} />}
-                      {msg.content && <div className="message-content">{msg.content}</div>}
-                      {msg.translation && (
-                        <div className="message-translation">
-                          <span className="translation-badge">
-                            {msg.role === 'user' ? (
-                              `🌐 Translated from ${msg.detectedLanguage || 'foreign language'}:`
-                            ) : msg.role === 'assistant' ? (
-                              `🌐 Translated from ${msg.detectedLanguage || 'foreign language'}:`
-                            ) : (
-                              `🌐 Sent in ${msg.detectedLanguage || 'foreign language'}:`
+                    );
+                  }
+                  let lastDateLabel = '';
+                  return visibleMessages.map((msg, index) => {
+                    const isOutgoing = msg.role !== 'user';
+                    const dateLabel = formatDateDivider(msg.timestamp);
+                    const showDateDivider = dateLabel && dateLabel !== lastDateLabel;
+                    if (dateLabel) lastDateLabel = dateLabel;
+                    const displayText = msg.media?.id ? cleanMediaCaption(msg) : msg.content;
+                    const groupedReactions = (msg.reactions || []).reduce((acc, item) => {
+                      if (!item?.emoji) return acc;
+                      const found = acc.find((entry) => entry.emoji === item.emoji);
+                      if (found) {
+                        found.count += 1;
+                        if (item.role === 'system') found.fromAgent = true;
+                      } else {
+                        acc.push({ emoji: item.emoji, count: 1, fromAgent: item.role === 'system' });
+                      }
+                      return acc;
+                    }, []);
+                    const msgKey = msg._id || msg.messageId || index;
+
+                    return (
+                      <React.Fragment key={msgKey}>
+                        {showDateDivider && (
+                          <div className="chat-date-divider"><span>{dateLabel}</span></div>
+                        )}
+                        <div
+                          className={`message-row ${isOutgoing ? 'outgoing' : 'incoming'} ${groupedReactions.length ? 'has-reactions' : ''}`}
+                        >
+                          <div
+                            className={`message-bubble ${
+                              msg.role === 'user'
+                                ? 'customer-message'
+                                : msg.role === 'assistant'
+                                ? 'ai-message'
+                                : 'admin-message'
+                            }`}
+                          >
+                            <div className="message-header">
+                              <span className="message-sender">
+                                {msg.role === 'user' ? (
+                                  <><FaUser aria-hidden="true" /> {selectedConversation.customerName}</>
+                                ) : msg.role === 'assistant' ? (
+                                  <><FaRobot aria-hidden="true" /> AI Assistant</>
+                                ) : (
+                                  <><FaUser aria-hidden="true" /> You (Agent)</>
+                                )}
+                              </span>
+                              <button
+                                type="button"
+                                className="message-react-trigger"
+                                onClick={() => setActiveReactionMessageId((cur) => (cur === msgKey ? null : msgKey))}
+                                aria-label="React to message"
+                                title="React to message"
+                              >
+                                <FaSmile aria-hidden="true" />
+                              </button>
+                            </div>
+
+                            {activeReactionMessageId === msgKey && (
+                              <div className="message-reaction-picker" role="toolbar" aria-label="Message reactions">
+                                {REACTION_OPTIONS.map((emoji) => (
+                                  <button key={emoji} type="button" onClick={() => handleReactToMessage(msg, emoji)}>
+                                    {emoji}
+                                  </button>
+                                ))}
+                              </div>
                             )}
-                          </span>
-                          <div className="translation-text">{msg.translation}</div>
+
+                            {msg.media?.id && <MessageMedia conversationId={selectedConversation._id} message={msg} />}
+                            {displayText && <div className="message-content">{displayText}</div>}
+                            {msg.translation && (
+                              <div className="message-translation">
+                                <span className="translation-badge">
+                                  {msg.role === 'user' || msg.role === 'assistant'
+                                    ? `🌐 Translated from ${msg.detectedLanguage || 'foreign language'}:`
+                                    : `🌐 Sent in ${msg.detectedLanguage || 'foreign language'}:`}
+                                </span>
+                                <div className="translation-text">{msg.translation}</div>
+                              </div>
+                            )}
+
+                            <div className="message-footer">
+                              <span className="message-time">{formatMessageTime(msg.timestamp)}</span>
+                              {isOutgoing && <MessageStatusTicks status={msg.status || 'sent'} />}
+                            </div>
+
+                            {groupedReactions.length > 0 && (
+                              <div className="message-reactions-bar">
+                                {groupedReactions.map((reaction) => (
+                                  <button
+                                    key={reaction.emoji}
+                                    type="button"
+                                    className={`reaction-pill ${reaction.fromAgent ? 'mine' : ''}`}
+                                    onClick={() => handleReactToMessage(msg, reaction.emoji)}
+                                    title={reaction.fromAgent ? 'Click to toggle your reaction' : 'Click to react with same emoji'}
+                                  >
+                                    <span>{reaction.emoji}</span>
+                                    {reaction.count > 1 && <small>{reaction.count}</small>}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      )}
-                    </div>
-                  ))
-                )}
+                      </React.Fragment>
+                    );
+                  });
+                })()}
                 <div ref={messagesEndRef} />
               </div>
 
@@ -514,7 +728,22 @@ function LiveChat() {
                 )}
                 {attachment && <div className="chat-attachment-preview"><FaPaperclip /> {attachment.name}<button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment"><FaTimes /></button></div>}
                 {sendError && <p className="chat-send-error" role="alert">{sendError}</p>}
-                {showEmojis && <div className="chat-emoji-picker" aria-label="Choose an emoji">{QUICK_EMOJIS.map((emoji) => <button key={emoji} type="button" onClick={() => { setMessageInput((text) => text + emoji); setShowEmojis(false); }}>{emoji}</button>)}</div>}
+                {showEmojis && (
+                  <div className="chat-emoji-picker" aria-label="Choose an emoji">
+                    {EMOJI_GROUPS.map((group) => (
+                      <div key={group.label} className="chat-emoji-group">
+                        <span className="chat-emoji-group-label">{group.label}</span>
+                        <div className="chat-emoji-grid">
+                          {group.emojis.map((emoji) => (
+                            <button key={emoji} type="button" onClick={() => setMessageInput((text) => text + emoji)}>
+                              {emoji}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <form onSubmit={sendMessage} className="message-input-form">
                   <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,audio/ogg,audio/mpeg,audio/mp4,audio/amr,audio/aac,application/pdf,.doc,.docx,.xls,.xlsx" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file?.size > 10 * 1024 * 1024) { setSendError('Attachment must be 10 MB or smaller.'); event.target.value = ''; return; } setSendError(''); setAttachment(file || null); }} />
                   <button type="button" className="chat-tool-button" onClick={() => fileInputRef.current?.click()} disabled={sending} aria-label="Attach media"><FaPaperclip /></button>

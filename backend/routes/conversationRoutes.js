@@ -98,6 +98,41 @@ router.get('/:id/messages/:messageId/media', verifyToken, conversationController
 
 /**
  * @openapi
+ * /api/conversations/{id}/messages/{messageId}/react:
+ *   post:
+ *     tags:
+ *       - WhatsApp Live Conversations
+ *     summary: React to a WhatsApp message with an emoji
+ *     security:
+ *       - BearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               emoji:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Reaction updated
+ */
+router.post('/:id/messages/:messageId/react', verifyToken, conversationController.reactToMessage);
+
+/**
+ * @openapi
  * /api/conversations/phone/{phone}:
  *   get:
  *     tags:

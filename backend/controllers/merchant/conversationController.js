@@ -498,3 +498,48 @@ exports.getConversationByPhone = async (req, res) => {
     });
   }
 };
+
+exports.reactToMessage = async (req, res) => {
+  try {
+    const conversation = await Conversation.findOne({ _id: req.params.id, admin: req.admin._id });
+    if (!conversation) {
+      return res.status(404).json({ success: false, error: 'Conversation not found.' });
+    }
+    const targetMessage = conversation.messages.find(item => String(item._id) === String(req.params.messageId));
+    if (!targetMessage) {
+      return res.status(404).json({ success: false, error: 'Message not found.' });
+    }
+
+    const emoji = String(req.body?.emoji || '').trim().slice(0, 16);
+    if (targetMessage.messageId) {
+      const credentials = getReceivingWhatsappCredentials(
+        req.admin,
+        conversation.channelPhoneNumberId || req.admin.whatsappPhoneNumberId
+      );
+      if (!credentials?.accessToken) {
+        return res.status(400).json({ success: false, error: 'The WhatsApp number for this chat is disconnected.' });
+      }
+      const sent = await whatsappCloudAPI.sendReaction(conversation.customerPhone, targetMessage.messageId, emoji, credentials);
+      if (!sent.success) {
+        return res.status(502).json({ success: false, error: sent.error || 'WhatsApp could not send the reaction.' });
+      }
+    }
+
+    targetMessage.reactions = (targetMessage.reactions || []).filter(r => r.role !== 'system');
+    if (emoji) {
+      targetMessage.reactions.push({ emoji, from: 'agent', role: 'system', timestamp: new Date() });
+    }
+    await conversation.save();
+
+    const io = req.app.get('io') || global.io;
+    if (io) {
+      const adminId = req.admin?._id?.toString() || conversation.admin?.toString();
+      const target = adminId ? io.to(`merchant:${adminId}`).to('super_admin_room') : io.to('super_admin_room');
+      target.emit('conversation_updated', conversation);
+    }
+
+    res.json({ success: true, data: conversation });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message || 'Failed to update reaction.' });
+  }
+};

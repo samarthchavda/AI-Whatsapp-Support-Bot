@@ -60,7 +60,13 @@ const conversationSchema = new mongoose.Schema({
       type: String,
       enum: ['sent', 'delivered', 'read', 'failed'],
       default: 'sent'
-    }
+    },
+    reactions: [{
+      emoji: { type: String, required: true },
+      from: { type: String, default: '' },
+      role: { type: String, enum: ['user', 'system', 'assistant'], default: 'user' },
+      timestamp: { type: Date, default: Date.now }
+    }]
   }],
   status: {
     type: String,

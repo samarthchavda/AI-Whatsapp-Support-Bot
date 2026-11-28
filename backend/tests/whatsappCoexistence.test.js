@@ -489,4 +489,55 @@ describe('WhatsApp Coexistence Integration Tests', () => {
     expect(mockConv.messages[2]).toMatchObject({ role: 'assistant', status: 'delivered', content: 'Echo reply from app' });
     expect(mockConv.save).toHaveBeenCalled();
   });
+
+  test('7. Skips [ERRORS] history placeholders and attaches reaction webhooks cleanly', async () => {
+    const mockAdmin = {
+      _id: 'admin_123',
+      whatsappPhoneNumberId: '106540352242922',
+      whatsappConnected: true,
+      role: 'merchant'
+    };
+    mockAdminFind.mockResolvedValue([mockAdmin]);
+
+    const mockConv = new MockConversation({
+      admin: 'admin_123',
+      customerPhone: '919876543210',
+      messages: [
+        { messageId: 'wamid.TARGET_1', role: 'assistant', content: 'Hello!', timestamp: new Date('2026-11-28T10:00:00Z'), reactions: [] }
+      ]
+    });
+    mockConversationFindOne.mockResolvedValue(mockConv);
+
+    const historyRes = makeResponse();
+    await handleWebhook({
+      method: 'POST',
+      body: {
+        object: 'whatsapp_business_account',
+        entry: [{
+          id: 'waba-1',
+          changes: [{
+            field: 'history',
+            value: {
+              metadata: { phone_number_id: '106540352242922' },
+              history: [{
+                threads: [{
+                  peer_recipient_id: '919876543210',
+                  messages: [
+                    { id: 'wamid.ERR_1', from: '919876543210', timestamp: '1739230900', type: 'errors', errors: [{ code: 131051 }] },
+                    { id: 'wamid.REACT_1', from: '919876543210', timestamp: '1739230905', type: 'reaction', reaction: { message_id: 'wamid.TARGET_1', emoji: '❤️' } }
+                  ]
+                }]
+              }]
+            }
+          }]
+        }]
+      }
+    }, historyRes);
+
+    expect(historyRes.status).toHaveBeenCalledWith(200);
+    expect(mockConv.messages).toHaveLength(1);
+    expect(mockConv.messages[0].reactions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ emoji: '❤️', role: 'user' })
+    ]));
+  });
 });

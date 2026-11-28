@@ -733,6 +733,27 @@ class WhatsAppCloudAPI {
     }
   }
 
+  async sendReaction(phoneNumber, targetMessageId, emoji, customCredentials) {
+    const { accessToken, phoneNumberId } = customCredentials || {};
+    if (!accessToken || !phoneNumberId) return { success: false, error: 'WhatsApp number is not connected.' };
+    if (!targetMessageId) return { success: false, error: 'Target WhatsApp message ID is missing.' };
+    try {
+      const response = await axios.post(`${this.baseUrl}/${phoneNumberId}/messages`, {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: String(phoneNumber).replace(/\D/g, ''),
+        type: 'reaction',
+        reaction: {
+          message_id: targetMessageId,
+          emoji: emoji || ''
+        }
+      }, { headers: { Authorization: `Bearer ${accessToken}` }, timeout: 15000 });
+      return { success: true, messageId: response.data?.messages?.[0]?.id };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.error?.message || error.message };
+    }
+  }
+
   // Upload media for sending
   async uploadMedia(phoneNumberId, mediaFile, mediaType = 'image', customCredentials = null) {
     const accessToken = customCredentials?.accessToken || this.accessToken;

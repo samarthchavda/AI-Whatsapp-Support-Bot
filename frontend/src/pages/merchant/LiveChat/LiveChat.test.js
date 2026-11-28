@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import LiveChat from './LiveChat';
-import { getConversations, getConversationById, syncChatHistory } from '../../../services/api';
+import { getConversations, getConversationById, syncChatHistory, reactToConversationMessage } from '../../../services/api';
 
 jest.mock('socket.io-client', () => () => ({
   on: jest.fn(),
@@ -17,7 +17,8 @@ jest.mock('../../../services/api', () => ({
   getConversationsByPhone: jest.fn(),
   sendConversationMessage: jest.fn(),
   updateConversation: jest.fn(),
-  syncChatHistory: jest.fn()
+  syncChatHistory: jest.fn(),
+  reactToConversationMessage: jest.fn()
 }));
 
 beforeEach(() => {
@@ -68,4 +69,47 @@ test('allows triggering WhatsApp Business App chat history sync from Live Chat',
 
   await waitFor(() => expect(syncChatHistory).toHaveBeenCalledTimes(1));
   expect(await screen.findByText('Chat history sync started.')).toBeInTheDocument();
+});
+
+test('renders WhatsApp sent/delivered/seen blue ticks, hides [ERRORS], and supports reactions', async () => {
+  const chat = {
+    _id: 'chat-ticks',
+    customerName: 'Sam',
+    customerPhone: '919876543210',
+    status: 'active',
+    updatedAt: '2026-11-28T15:00:00.000Z',
+    messages: [
+      { _id: 'err-1', role: 'assistant', content: '[ERRORS]', timestamp: '2026-11-28T14:59:00.000Z', status: 'read' },
+      { _id: 'm-sent', role: 'system', content: 'Sent msg', timestamp: '2026-11-28T15:00:00.000Z', status: 'sent', reactions: [] },
+      { _id: 'm-del', role: 'system', content: 'Delivered msg', timestamp: '2026-11-28T15:01:00.000Z', status: 'delivered', reactions: [] },
+      { _id: 'm-read', role: 'system', content: 'Seen msg', timestamp: '2026-11-28T15:02:00.000Z', status: 'read', reactions: [{ emoji: '❤️', role: 'user' }] }
+    ]
+  };
+  getConversations.mockResolvedValue({ data: { conversations: [chat] } });
+  getConversationById.mockResolvedValue({ data: chat });
+  reactToConversationMessage.mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        ...chat,
+        messages: chat.messages.map((m) => m._id === 'm-sent' ? { ...m, reactions: [{ emoji: '👍', role: 'system' }] } : m)
+      }
+    }
+  });
+
+  render(<LiveChat />);
+
+  await waitFor(() => expect(screen.getAllByText('Seen msg').length).toBeGreaterThan(0));
+  expect(screen.queryByText('[ERRORS]')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Sent')).toHaveClass('msg-tick-sent');
+  expect(screen.getByLabelText('Delivered')).toHaveClass('msg-tick-delivered');
+  expect(screen.getByLabelText('Seen')).toHaveClass('msg-tick-read');
+  expect(screen.getByText('❤️')).toBeInTheDocument();
+
+  const reactTriggers = screen.getAllByRole('button', { name: 'React to message' });
+  fireEvent.click(reactTriggers[0]);
+  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+
+  await waitFor(() => expect(reactToConversationMessage).toHaveBeenCalledWith('chat-ticks', 'm-sent', '👍'));
+  expect(await screen.findByText('👍')).toBeInTheDocument();
 });

@@ -23,9 +23,41 @@ const extractHistoryContent = (m) => {
   if (m.interactive?.list_reply?.title) return m.interactive.list_reply.title;
   if (['image', 'video', 'audio', 'document', 'sticker'].includes(m.type)) {
     const media = m[m.type] || {};
-    return `[${m.type}] ${media.caption || media.filename || 'Attachment received'}`;
+    return media.caption || (m.type === 'document' ? (media.filename || '') : '');
   }
   return m.type ? `[${String(m.type).toUpperCase()}]` : '';
+};
+
+const extractMediaDescriptor = (m) => {
+  if (!['image', 'video', 'audio', 'document', 'sticker'].includes(m?.type)) return undefined;
+  const media = m[m.type];
+  if (!media?.id) return undefined;
+  return {
+    id: media.id,
+    type: m.type,
+    mimeType: media.mime_type,
+    filename: media.filename,
+    caption: media.caption
+  };
+};
+
+const applyMessageReaction = (conv, targetMessageId, emoji, role = 'user', from = '') => {
+  if (!conv || !targetMessageId) return false;
+  const target = conv.messages.find(item => item.messageId === targetMessageId);
+  if (!target) return false;
+  target.reactions = (target.reactions || []).filter(r => r.role !== role);
+  if (emoji) {
+    target.reactions.push({ emoji, from: from || role, role, timestamp: new Date() });
+  }
+  return true;
+};
+
+const emitConversationEvent = (adminId, event, payload) => {
+  if (!global.io) return;
+  const target = typeof global.io.to === 'function' && adminId
+    ? global.io.to(`merchant:${adminId}`).to('super_admin_room')
+    : global.io;
+  target.emit(event, payload);
 };
 
 const findConversationByPhone = async (adminId, rawPhone) => {
@@ -317,23 +349,24 @@ async function processWebhookChange(entry, changes) {
               let addedCount = 0;
               for (const m of threadMessages) {
                 const mId = m.id;
-                if (!mId || conv.messages.some(existing => existing.messageId === mId)) continue;
+                if (['errors', 'unsupported', 'system'].includes(m.type) && !m.text?.body) continue;
                 const fromDigits = String(m.from || '').replace(/\D/g, '');
                 const isUser = m._forceEcho
                   ? false
                   : (typeof m.history_context?.from_me === 'boolean'
                     ? !m.history_context.from_me
                     : (m.from === rawCustomerPhone || (normalizedPhone && fromDigits === normalizedPhone)));
+
+                if (m.type === 'reaction' && m.reaction?.message_id) {
+                  if (applyMessageReaction(conv, m.reaction.message_id, m.reaction.emoji || '', isUser ? 'user' : 'system', isUser ? customerPhone : 'agent')) {
+                    addedCount += 1;
+                  }
+                  continue;
+                }
+
+                if (!mId || conv.messages.some(existing => existing.messageId === mId)) continue;
                 const textContent = extractHistoryContent(m);
-                const msgMedia = ['image', 'video', 'audio', 'document', 'sticker'].includes(m.type) && m[m.type]?.id
-                  ? {
-                      id: m[m.type].id,
-                      type: m.type,
-                      mimeType: m[m.type].mime_type,
-                      filename: m[m.type].filename,
-                      caption: m[m.type].caption
-                    }
-                  : undefined;
+                const msgMedia = extractMediaDescriptor(m);
 
                 conv.messages.push({
                   role: isUser ? 'user' : 'assistant',
@@ -352,12 +385,7 @@ async function processWebhookChange(entry, changes) {
               }
               await conv.save();
               syncedThreads += 1;
-              if (global.io) {
-                const target = typeof global.io.to === 'function'
-                  ? global.io.to(`merchant:${matchedAdmin._id}`).to('super_admin_room')
-                  : global.io;
-                target.emit('conversation_updated', conv);
-              }
+              emitConversationEvent(matchedAdmin._id, 'conversation_updated', conv);
             } catch (threadErr) {
               console.error('⚠️ [Coexistence History] Failed saving history thread:', threadErr.message);
             }
@@ -447,6 +475,16 @@ async function handleIncomingMessage(message, contactName, matchedAdmin, request
             global.io.emit('conversation_updated', conv);
           }
         }
+      }
+      return;
+    }
+
+    // Handle WhatsApp message reaction without invoking AI reply
+    if (message.type === 'reaction' && message.reaction?.message_id) {
+      const conv = await findConversationByPhone(matchedAdmin._id, customerPhone);
+      if (conv && applyMessageReaction(conv, message.reaction.message_id, message.reaction.emoji || '', 'user', customerPhone)) {
+        await conv.save();
+        emitConversationEvent(matchedAdmin._id, 'conversation_updated', conv);
       }
       return;
     }
@@ -666,11 +704,27 @@ async function handleStatusUpdate(status, matchedAdmin = null) {
       });
     }
 
-    // Update conversation message status using messageId
-    await Conversation.updateOne(
-      { 'messages.messageId': messageId },
-      { $set: { 'messages.$.status': statusType } }
-    );
+    // Update conversation message status using messageId and notify Live Chat
+    const normalizedStatus = normalizeHistoryStatus(statusType);
+    const updatedConv = typeof Conversation.findOneAndUpdate === 'function'
+      ? await Conversation.findOneAndUpdate(
+          { 'messages.messageId': messageId },
+          { $set: { 'messages.$.status': normalizedStatus } },
+          { new: true }
+        )
+      : (await Conversation.updateOne(
+          { 'messages.messageId': messageId },
+          { $set: { 'messages.$.status': normalizedStatus } }
+        ), null);
+    if (updatedConv) {
+      emitConversationEvent(updatedConv.admin || matchedAdmin?._id, 'message_status_updated', {
+        conversationId: updatedConv._id,
+        customerPhone: updatedConv.customerPhone,
+        messageId,
+        status: normalizedStatus
+      });
+      emitConversationEvent(updatedConv.admin || matchedAdmin?._id, 'conversation_updated', updatedConv);
+    }
 
     // Update Broadcast recipient status if matching messageId or phone number
     const Broadcast = require('../../models/Broadcast');
@@ -1098,10 +1152,19 @@ async function handleSmbMessageEcho(echo, matchedAdmin, incomingPhoneNumberId = 
     if (processedMessageIds.has(messageId)) return;
     processedMessageIds.add(messageId);
 
-    const echoText = echo.text?.body || (echo.type ? `[${echo.type.toUpperCase()}] sent from mobile app` : '');
-    console.log(`📱 [SMB Echo] Merchant ${matchedAdmin._id} sent message to ${customerPhone}: "${echoText}"`);
-
     let conversation = await findConversationByPhone(matchedAdmin._id, rawCustomerPhone);
+
+    if (echo.type === 'reaction' && echo.reaction?.message_id) {
+      if (conversation && applyMessageReaction(conversation, echo.reaction.message_id, echo.reaction.emoji || '', 'system', 'agent')) {
+        await conversation.save();
+        emitConversationEvent(matchedAdmin._id, 'conversation_updated', conversation);
+      }
+      return;
+    }
+
+    const echoMedia = extractMediaDescriptor(echo);
+    const echoText = extractHistoryContent(echo) || (echo.type && !echoMedia ? `[${echo.type.toUpperCase()}] sent from mobile app` : '');
+    console.log(`📱 [SMB Echo] Merchant ${matchedAdmin._id} sent message to ${customerPhone}: "${echoText}"`);
 
     if (!conversation) {
       conversation = new Conversation({
@@ -1120,6 +1183,7 @@ async function handleSmbMessageEcho(echo, matchedAdmin, incomingPhoneNumberId = 
       conversation.messages.push({
         role: 'system',
         content: echoText,
+        ...(echoMedia ? { media: echoMedia } : {}),
         messageId,
         timestamp: echo.timestamp ? new Date(parseInt(echo.timestamp, 10) * 1000) : new Date(),
         status: 'sent'

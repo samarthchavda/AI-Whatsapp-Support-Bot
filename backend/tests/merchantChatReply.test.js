@@ -5,7 +5,7 @@ jest.mock('../models/Conversation', () => ({
   countDocuments: jest.fn(),
   aggregate: jest.fn()
 }));
-jest.mock('../services/whatsappCloudAPI', () => ({ sendMessage: jest.fn() }));
+jest.mock('../services/whatsappCloudAPI', () => ({ sendMessage: jest.fn(), sendReaction: jest.fn() }));
 
 const axios = require('axios');
 const Conversation = require('../models/Conversation');
@@ -15,7 +15,8 @@ const {
   getMessageMedia,
   getAllConversations,
   getConversationStats,
-  syncChatHistory
+  syncChatHistory,
+  reactToMessage
 } = require('../controllers/merchant/conversationController');
 
 const makeResponse = () => {
@@ -131,5 +132,25 @@ describe('live chat manual replies', () => {
       success: false,
       error: expect.stringMatching(/Disconnect and reconnect/i)
     }));
+  });
+
+  test('sends WhatsApp emoji reaction and saves it on the target message', async () => {
+    conversation.messages = [{ _id: 'm1', messageId: 'wamid-target', content: 'Order shipped!', reactions: [] }];
+    whatsappCloudAPI.sendReaction.mockResolvedValue({ success: true, messageId: 'wamid-react' });
+    const res = makeResponse();
+
+    await reactToMessage({ admin, params: { id: 'conv-1', messageId: 'm1' }, body: { emoji: '👍' }, app: { get: () => null } }, res);
+
+    expect(whatsappCloudAPI.sendReaction).toHaveBeenCalledWith(
+      '919876543210',
+      'wamid-target',
+      '👍',
+      expect.objectContaining({ phoneNumberId: 'phone-2' })
+    );
+    expect(conversation.messages[0].reactions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ emoji: '👍', role: 'system' })
+    ]));
+    expect(conversation.save).toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
   });
 });

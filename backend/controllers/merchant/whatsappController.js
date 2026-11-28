@@ -122,7 +122,20 @@ exports.getTemplates = async (req, res) => {
     }
     const credentials = templateConnection(req.admin, req.query.phoneNumberId);
     if (!credentials) return res.status(400).json({ success: false, error: 'Select a connected WhatsApp number.' });
-    const templates = await Template.find(templateScope(req.admin, credentials)).sort({ name: 1 });
+    let templates = await Template.find(templateScope(req.admin, credentials)).sort({ name: 1 });
+
+    // Strict constraint: If the merchant has NOT connected an e-commerce store,
+    // do not show e-commerce templates or mapped event templates in the UI.
+    try {
+      const { hasActiveEcommerceStore } = require('../../services/ecommerceTemplateService');
+      const hasStore = await hasActiveEcommerceStore(req.admin._id || req.admin.id);
+      if (!hasStore && Array.isArray(templates)) {
+        templates = templates.filter(t => !t.isEcommerceTemplate && !t.mappedEvent);
+      }
+    } catch (storeCheckErr) {
+      console.warn('Notice checking active store for template visibility:', storeCheckErr.message);
+    }
+
     res.json({
       success: true,
       data: templates
@@ -247,10 +260,21 @@ exports.syncTemplates = async (req, res) => {
       }
     }
 
+    let responseData = syncedTemplates;
+    try {
+      const { hasActiveEcommerceStore } = require('../../services/ecommerceTemplateService');
+      const hasStore = await hasActiveEcommerceStore(adminId);
+      if (!hasStore && Array.isArray(responseData)) {
+        responseData = responseData.filter(t => !t.isEcommerceTemplate && !t.mappedEvent);
+      }
+    } catch (storeCheckErr) {
+      console.warn('Notice checking active store on template sync:', storeCheckErr.message);
+    }
+
     res.json({
       success: true,
-      message: `Successfully synced ${syncedTemplates.length} real templates from Meta API`,
-      data: syncedTemplates
+      message: `Successfully synced ${responseData.length} real templates from Meta API`,
+      data: responseData
     });
   } catch (error) {
     console.error('Error syncing templates:', error);

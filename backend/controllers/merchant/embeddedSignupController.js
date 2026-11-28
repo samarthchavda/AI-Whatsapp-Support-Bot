@@ -471,6 +471,16 @@ exports.handleEmbeddedSignup = async (req, res) => {
       }
     }
 
+    // Auto-provision standard e-commerce WhatsApp templates if merchant has an active store
+    try {
+      const { provisionEcommerceTemplates } = require('../../services/ecommerceTemplateService');
+      provisionEcommerceTemplates(admin._id).catch(provErr => {
+        console.warn('Background e-commerce template auto-provisioning notice:', provErr.message);
+      });
+    } catch (provErr) {
+      console.warn('Failed to trigger e-commerce template auto-provisioning on embedded signup:', provErr.message);
+    }
+
     res.json({
       success: true,
       message: isCoexistence

@@ -1073,6 +1073,16 @@ exports.connectWhatsApp = async (req, res) => {
       }
     }
 
+    // Auto-provision standard e-commerce WhatsApp templates if merchant has an active store
+    try {
+      const { provisionEcommerceTemplates } = require('../../services/ecommerceTemplateService');
+      provisionEcommerceTemplates(admin._id).catch(provErr => {
+        console.warn('Background e-commerce template auto-provisioning notice:', provErr.message);
+      });
+    } catch (provErr) {
+      console.warn('Failed to trigger e-commerce template auto-provisioning on WhatsApp connect:', provErr.message);
+    }
+
     res.json({
       success: true,
       message: 'WhatsApp connected successfully'
@@ -1124,6 +1134,18 @@ exports.saveCredentials = async (req, res) => {
       } catch (subErr) {
         // Non-fatal: log but don't fail the save
         console.warn(`⚠️ [Webhook] Could not auto-subscribe app to WABA: ${subErr.response?.data?.error?.message || subErr.message}`);
+      }
+    }
+
+    // Auto-provision standard e-commerce WhatsApp templates if merchant has an active store
+    if (admin.whatsappConnected) {
+      try {
+        const { provisionEcommerceTemplates } = require('../../services/ecommerceTemplateService');
+        provisionEcommerceTemplates(admin._id).catch(provErr => {
+          console.warn('Background e-commerce template auto-provisioning notice:', provErr.message);
+        });
+      } catch (provErr) {
+        console.warn('Failed to trigger e-commerce template auto-provisioning on credentials save:', provErr.message);
       }
     }
 

@@ -342,6 +342,11 @@ function Templates({ admin }) {
   };
 
   const filteredTemplates = templates.filter(tpl => {
+    // If merchant does not have an active store integration, hide e-commerce notification templates
+    if (!hasStoreIntegration && (tpl.isEcommerceTemplate || tpl.mappedEvent)) {
+      return false;
+    }
+
     const matchesSearch = tpl.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
       (tpl.components || []).some(c => c.text && c.text.toLowerCase().includes(searchQuery.toLowerCase()));
     

@@ -5,6 +5,16 @@ const shopifyOrderSyncService = require('../../services/shopifyOrderSyncService'
 // Get all integrations for current admin
 exports.getIntegrations = async (req, res) => {
   try {
+    // Auto-provision standard e-commerce WhatsApp templates if WhatsApp is already connected
+    try {
+      const { provisionEcommerceTemplates } = require('../../services/ecommerceTemplateService');
+      provisionEcommerceTemplates(req.admin.id).catch(provErr => {
+        console.warn('Background e-commerce template auto-provisioning notice:', provErr.message);
+      });
+    } catch (provErr) {
+      console.warn('Failed to trigger e-commerce template auto-provisioning:', provErr.message);
+    }
+
     // Try to auto-detect ngrok URL for local development
     try {
       const ngrokService = require('../../services/ngrokService');
@@ -148,6 +158,16 @@ exports.createIntegration = async (req, res) => {
       }
     }
 
+    // Auto-provision standard e-commerce WhatsApp templates if WhatsApp is already connected
+    try {
+      const { provisionEcommerceTemplates } = require('../../services/ecommerceTemplateService');
+      provisionEcommerceTemplates(req.admin.id).catch(provErr => {
+        console.warn('Background e-commerce template auto-provisioning notice:', provErr.message);
+      });
+    } catch (provErr) {
+      console.warn('Failed to trigger e-commerce template auto-provisioning:', provErr.message);
+    }
+
     // Try to auto-detect ngrok URL for local development
     try {
       const ngrokService = require('../../services/ngrokService');
@@ -235,6 +255,22 @@ exports.updateIntegration = async (req, res) => {
       }
     }
 
+    // Auto-provision standard e-commerce WhatsApp templates or unmap upon store deactivation
+    try {
+      const { provisionEcommerceTemplates, handleStoreDisconnection } = require('../../services/ecommerceTemplateService');
+      if (integration.isActive) {
+        provisionEcommerceTemplates(req.admin.id).catch(provErr => {
+          console.warn('Background e-commerce template auto-provisioning notice:', provErr.message);
+        });
+      } else {
+        handleStoreDisconnection(req.admin.id).catch(discErr => {
+          console.warn('Background e-commerce template disconnection notice:', discErr.message);
+        });
+      }
+    } catch (hookErr) {
+      console.warn('Failed to trigger e-commerce template update hook:', hookErr.message);
+    }
+
     res.json({
       success: true,
       message: 'Integration updated successfully',
@@ -268,6 +304,16 @@ exports.deleteIntegration = async (req, res) => {
         success: false,
         error: 'Integration not found'
       });
+    }
+
+    // If merchant has no remaining active stores, unmap e-commerce templates
+    try {
+      const { handleStoreDisconnection } = require('../../services/ecommerceTemplateService');
+      handleStoreDisconnection(req.admin.id).catch(discErr => {
+        console.warn('Background e-commerce template disconnection notice:', discErr.message);
+      });
+    } catch (hookErr) {
+      console.warn('Failed to trigger e-commerce template disconnection hook:', hookErr.message);
     }
 
     res.json({

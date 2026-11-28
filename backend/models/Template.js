@@ -52,6 +52,11 @@ const templateSchema = new mongoose.Schema({
     type: String,
     enum: [null, 'order_confirmation', 'order_shipped', 'order_delivered', 'order_cancelled', 'abandoned_cart'],
     default: null
+  },
+  isEcommerceTemplate: {
+    type: Boolean,
+    default: false,
+    index: true
   }
 }, {
   timestamps: true

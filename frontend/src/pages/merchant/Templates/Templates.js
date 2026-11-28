@@ -541,14 +541,14 @@ function Templates({ admin }) {
             <table className="tmpl-table">
               <thead>
                 <tr>
-                  <th>NAME</th>
-                  <th>CATEGORY</th>
-                  <th>LANGUAGE</th>
-                  <th>MESSAGE</th>
-                  {hasStoreIntegration && <th>TRIGGER EVENT</th>}
-                  <th>STATUS</th>
-                  <th>UPDATED</th>
-                  <th style={{ textAlign: 'right' }}>ACTIONS</th>
+                  <th style={{ width: '20%' }}>NAME</th>
+                  <th style={{ width: '11%' }}>CATEGORY</th>
+                  <th style={{ width: '7%' }}>LANG</th>
+                  <th style={{ width: '25%' }}>MESSAGE</th>
+                  {hasStoreIntegration && <th style={{ width: '17%' }}>TRIGGER EVENT</th>}
+                  <th style={{ width: '10%' }}>STATUS</th>
+                  <th style={{ width: '10%' }}>UPDATED</th>
+                  <th style={{ width: '70px', textAlign: 'right' }}>ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
@@ -558,12 +558,12 @@ function Templates({ admin }) {
                   return (
                     <tr key={tpl._id} className="tmpl-table-row">
                       <td className="tmpl-name-cell">
-                        <span className="tmpl-name-text">{tpl.name}</span>
-                        {hasStoreIntegration && tpl.mappedEvent && (
-                          <span className="tmpl-mapped-inline-tag" title={`Trigger: ${tpl.mappedEvent}`}>
-                            <FaCheckCircle /> {tpl.mappedEvent.replace(/^order_/, '').replace('_', ' ')}
-                          </span>
-                        )}
+                        <div className="tmpl-name-wrapper">
+                          <span className="tmpl-name-text">{tpl.name}</span>
+                          {tpl.isEcommerceTemplate && (
+                            <span className="tmpl-ecom-badge">E-Commerce</span>
+                          )}
+                        </div>
                       </td>
                       <td>{getCategoryBadge(tpl.category)}</td>
                       <td>
@@ -578,15 +578,15 @@ function Templates({ admin }) {
                             disabled={isPreview}
                             value={tpl.mappedEvent || 'none'}
                             onChange={(e) => handleMapEvent(tpl._id, e.target.value)}
-                            className="tmpl-inline-trigger-select"
+                            className={`tmpl-inline-trigger-select ${tpl.mappedEvent ? 'is-mapped' : ''}`}
                             aria-label={`Map trigger for ${tpl.name}`}
                           >
                             <option value="none">None (Manual)</option>
-                            <option value="order_confirmation">E-Commerce: Order Confirmed</option>
-                            <option value="order_shipped">E-Commerce: Order Shipped</option>
-                            <option value="order_delivered">E-Commerce: Order Delivered</option>
-                            <option value="order_cancelled">E-Commerce: Order Cancelled</option>
-                            <option value="abandoned_cart">E-Commerce: Abandoned Cart</option>
+                            <option value="order_confirmation">⚡ Order Confirmed</option>
+                            <option value="order_shipped">🚚 Order Shipped</option>
+                            <option value="order_delivered">🎁 Order Delivered</option>
+                            <option value="order_cancelled">⚠️ Order Cancelled</option>
+                            <option value="abandoned_cart">🛒 Abandoned Cart</option>
                           </select>
                         </td>
                       )}
@@ -677,14 +677,14 @@ function Templates({ admin }) {
                     disabled={isPreview}
                     value={tpl.mappedEvent || 'none'}
                     onChange={(e) => handleMapEvent(tpl._id, e.target.value)}
-                    className="mapping-select"
+                    className={`mapping-select ${tpl.mappedEvent ? 'is-mapped' : ''}`}
                   >
                     <option value="none">None (Manual Dispatch Only)</option>
-                    <option value="order_confirmation">E-Commerce: Order Confirmed</option>
-                    <option value="order_shipped">E-Commerce: Order Shipped</option>
-                    <option value="order_delivered">E-Commerce: Order Delivered</option>
-                    <option value="order_cancelled">E-Commerce: Order Cancelled</option>
-                    <option value="abandoned_cart">E-Commerce: Abandoned Cart</option>
+                    <option value="order_confirmation">⚡ Order Confirmed</option>
+                    <option value="order_shipped">🚚 Order Shipped</option>
+                    <option value="order_delivered">🎁 Order Delivered</option>
+                    <option value="order_cancelled">⚠️ Order Cancelled</option>
+                    <option value="abandoned_cart">🛒 Abandoned Cart</option>
                   </select>
                 </div>
               )}

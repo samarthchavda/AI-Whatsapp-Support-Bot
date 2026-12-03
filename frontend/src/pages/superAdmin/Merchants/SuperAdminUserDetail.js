@@ -22,6 +22,7 @@ import {
   FaTag
 } from 'react-icons/fa';
 import '../Dashboard/SuperAdmin.css';
+import { COUNTRIES, getCountryInfo } from '../../../utils/countryCatalog';
 
 const API_BASE = process.env.REACT_APP_API_URL || (window.location.hostname === 'localhost' ? 'http://localhost:5001/api' : '/api');
 
@@ -70,7 +71,8 @@ export default function SuperAdminUserDetail() {
     subscriptionPlan: '',
     subscriptionStatus: '',
     monthlyPrice: 0,
-    geminiTokensLimit: 0
+    geminiTokensLimit: 0,
+    country: 'IN'
   });
 
   // Discount Modal State
@@ -102,7 +104,8 @@ export default function SuperAdminUserDetail() {
         subscriptionPlan: user.subscriptionPlan,
         subscriptionStatus: user.subscriptionStatus,
         monthlyPrice: user.monthlyPrice,
-        geminiTokensLimit: user.geminiTokensLimit
+        geminiTokensLimit: user.geminiTokensLimit,
+        country: user.country || 'IN'
       });
       setDiscountValue(user.customDiscount || 0);
 
@@ -482,6 +485,10 @@ export default function SuperAdminUserDetail() {
                     <strong>{user.businessName || 'N/A'}</strong>
                   </div>
                   <div className="detail-row">
+                    <span>Country / Meta Region:</span>
+                    <strong>{(() => { const info = getCountryInfo(user.country || 'IN'); return `${info.flag} ${info.name} (${info.code})`; })()}</strong>
+                  </div>
+                  <div className="detail-row">
                     <span>Account Created:</span>
                     <strong>{new Date(user.createdAt).toLocaleDateString()}</strong>
                   </div>
@@ -768,13 +775,26 @@ export default function SuperAdminUserDetail() {
                   onChange={(e) => setEditForm({ ...editForm, monthlyPrice: Number(e.target.value) })}
                 />
               </div>
-              <div className="prof-form-group">
+              <div className="prof-form-group" style={{ marginBottom: '14px' }}>
                 <label>Gemini Tokens Limit</label>
                 <input
                   type="number"
                   value={editForm.geminiTokensLimit}
                   onChange={(e) => setEditForm({ ...editForm, geminiTokensLimit: Number(e.target.value) })}
                 />
+              </div>
+              <div className="prof-form-group">
+                <label>Country / Meta Region</label>
+                <select
+                  value={editForm.country || 'IN'}
+                  onChange={(e) => setEditForm({ ...editForm, country: e.target.value })}
+                >
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.flag} {c.name} ({c.dialCode})
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
             <div className="prof-modal-footer">

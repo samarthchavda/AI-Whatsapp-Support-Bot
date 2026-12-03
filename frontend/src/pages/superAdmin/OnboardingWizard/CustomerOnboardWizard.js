@@ -24,6 +24,7 @@ import {
   FaEye
 } from 'react-icons/fa';
 import './CustomerOnboardWizard.css';
+import { COUNTRIES, detectCountryFromPhone } from '../../../utils/countryCatalog';
 
 const SOLUTION_CATEGORIES = [
   {
@@ -84,6 +85,7 @@ export default function CustomerOnboardWizard() {
     password: '',
     businessName: '',
     phoneNumber: '',
+    country: 'IN',
 
     // Step 2: Solution
     solutionType: 'crm_integration',
@@ -433,9 +435,31 @@ export default function CustomerOnboardWizard() {
                         autoComplete="off"
                         placeholder="+91 98765 43210"
                         value={formData.phoneNumber}
-                        onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const detected = detectCountryFromPhone(val);
+                          setFormData((prev) => ({
+                            ...prev,
+                            phoneNumber: val,
+                            ...(detected ? { country: detected.code } : {})
+                          }));
+                        }}
                       />
                     </div>
+                  </div>
+
+                  <div className="onboard-form-group">
+                    <label>Business Country / Meta Region</label>
+                    <select
+                      value={formData.country || 'IN'}
+                      onChange={(e) => setFormData({ ...formData, country: e.target.value })}
+                    >
+                      {COUNTRIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.flag} {c.name} ({c.dialCode})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>

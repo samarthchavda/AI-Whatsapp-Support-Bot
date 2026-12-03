@@ -71,7 +71,7 @@ exports.getAllUsers = async (req, res) => {
 // Create new user
 exports.createUser = async (req, res) => {
   try {
-    const { name, email, password, role, webBotEnabled, shopifyEnabled, woocommerceEnabled } = req.body;
+    const { name, email, password, role, businessPhone, country, webBotEnabled, shopifyEnabled, woocommerceEnabled } = req.body;
 
     if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
       return res.status(400).json({
@@ -105,12 +105,18 @@ exports.createUser = async (req, res) => {
     const planAssignment = { ...resolvedAssignment };
     delete planAssignment.plan;
 
+    const { resolveCountryForMerchant, getCountryInfo } = require('../../utils/countryCatalog');
+    const resolvedCountry = resolveCountryForMerchant({ country, businessPhone });
+
     // Create new user
     const newUser = new Admin({
       name: name.trim(),
       email: normalizedEmail,
       password, // Will be hashed by pre-save hook
       role: validatedRole,
+      businessPhone: businessPhone ? String(businessPhone).trim() : undefined,
+      country: resolvedCountry,
+      timezone: getCountryInfo(resolvedCountry).defaultTimezone || 'UTC',
       ...planAssignment,
       geminiTokensUsed: 0,
       webBotEnabled: webBotEnabled === true || webBotEnabled === 'true',
@@ -171,10 +177,14 @@ exports.getUserDetails = async (req, res) => {
       daysUntilExpiry = Math.ceil((endDate - now) / (1000 * 60 * 60 * 24));
     }
 
+    const { resolveCountryForMerchant } = require('../../utils/countryCatalog');
+    const userPayload = user.toObject();
+    userPayload.country = resolveCountryForMerchant({ country: user.country, businessPhone: user.businessPhone });
+
     res.json({
       success: true,
       data: {
-        user,
+        user: userPayload,
         stats: {
           totalConversations,
           totalOrders,
@@ -202,7 +212,8 @@ exports.updateUserSubscription = async (req, res) => {
       subscriptionStatus, 
       monthlyPrice, 
       customDiscount,
-      geminiTokensLimit 
+      geminiTokensLimit,
+      country
     } = req.body;
 
     const user = await Admin.findById(id);
@@ -214,12 +225,20 @@ exports.updateUserSubscription = async (req, res) => {
       });
     }
 
-    // Update subscription fields
+    // Update subscription & regional fields
     if (subscriptionPlan) user.subscriptionPlan = normalizePlanName(subscriptionPlan);
     if (subscriptionStatus) user.subscriptionStatus = subscriptionStatus;
     if (monthlyPrice !== undefined) user.monthlyPrice = monthlyPrice;
     if (customDiscount !== undefined) user.customDiscount = customDiscount;
     if (geminiTokensLimit !== undefined) user.geminiTokensLimit = geminiTokensLimit;
+    if (country !== undefined) {
+      const { normalizeCountryCode } = require('../../utils/countryCatalog');
+      const normalizedCountry = normalizeCountryCode(country);
+      if (!normalizedCountry) {
+        return res.status(400).json({ success: false, error: 'Invalid 2-letter country code.' });
+      }
+      user.country = normalizedCountry;
+    }
 
     // Set subscription dates
     if (subscriptionStatus === 'active' && !user.subscriptionStartDate) {
@@ -243,7 +262,8 @@ exports.updateUserSubscription = async (req, res) => {
         subscriptionPlan: user.subscriptionPlan,
         subscriptionStatus: user.subscriptionStatus,
         monthlyPrice: user.monthlyPrice,
-        geminiTokensLimit: user.geminiTokensLimit
+        geminiTokensLimit: user.geminiTokensLimit,
+        country: user.country
       });
     }
 

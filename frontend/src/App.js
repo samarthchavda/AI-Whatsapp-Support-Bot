@@ -491,7 +491,8 @@ function App() {
           subscriptionPlan: data.subscriptionPlan,
           subscriptionStatus: data.subscriptionStatus,
           monthlyPrice: data.monthlyPrice,
-          geminiTokensLimit: data.geminiTokensLimit
+          geminiTokensLimit: data.geminiTokensLimit,
+          ...(data.country ? { country: data.country } : {})
         };
         setAdmin(updatedAdmin);
         localStorage.setItem('admin', JSON.stringify(updatedAdmin));

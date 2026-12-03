@@ -16,6 +16,7 @@ exports.onboardCustomer = async (req, res) => {
       password,
       businessName,
       phoneNumber,
+      country,
       subscriptionPlan,
       pricingPlanId,
       billingCycle,
@@ -111,6 +112,9 @@ exports.onboardCustomer = async (req, res) => {
       endDate.setDate(endDate.getDate() + 30);
     }
 
+    const { resolveCountryForMerchant, getCountryInfo } = require('../../utils/countryCatalog');
+    const resolvedCountry = resolveCountryForMerchant({ country, businessPhone: phoneNumber });
+
     // 4. Create Merchant Admin Record
     const newMerchant = new Admin({
       name: name.trim(),
@@ -120,6 +124,8 @@ exports.onboardCustomer = async (req, res) => {
       businessName: businessName ? businessName.trim() : undefined,
       // The account stores the contact number as businessPhone
       businessPhone: phoneNumber ? String(phoneNumber).trim() : undefined,
+      country: resolvedCountry,
+      timezone: getCountryInfo(resolvedCountry).defaultTimezone || 'UTC',
       subscriptionPlan: finalPlanName,
       pricingPlanId: resolvedPlan?._id || undefined,
       billingCycle: finalCycle,

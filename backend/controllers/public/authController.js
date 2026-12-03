@@ -64,6 +64,12 @@ exports.signup = async (req, res) => {
     const { getTrialPolicy } = require('../../services/selfServePreview');
     const trialPolicy = await getTrialPolicy();
     const { resolvePlanAssignment } = require('../../services/planAssignmentService');
+    const { resolveCountryForMerchant, getCountryInfo } = require('../../utils/countryCatalog');
+    const resolvedCountry = resolveCountryForMerchant({
+      country: req.body?.country,
+      businessPhone
+    });
+    const countryInfo = getCountryInfo(resolvedCountry);
     const assignedTrial = await resolvePlanAssignment({
       subscriptionPlan: trialPolicy.defaultPlan || 'starter',
       subscriptionStatus: 'trial',
@@ -75,6 +81,8 @@ exports.signup = async (req, res) => {
       password,
       businessName,
       businessPhone,
+      country: resolvedCountry,
+      timezone: countryInfo.defaultTimezone || 'UTC',
       supportEmail: email,
       role: 'admin',
       profileCompleted: false,
@@ -145,43 +153,47 @@ const clearRefreshCookie = (res) => {
   });
 };
 
-const buildAdminPayload = (admin) => ({
-  id: admin._id,
-  email: admin.email,
-  name: admin.name,
-  role: admin.role,
-  lastLogin: admin.lastLogin,
-  createdAt: admin.createdAt,
-  subscriptionPlan: admin.subscriptionPlan,
-  subscriptionStatus: admin.subscriptionStatus,
-  subscriptionStartDate: admin.subscriptionStartDate,
-  subscriptionEndDate: admin.subscriptionEndDate,
-  monthlyPrice: admin.monthlyPrice,
-  geminiTokensUsed: admin.geminiTokensUsed || 0,
-  geminiTokensLimit: admin.geminiTokensLimit || 10000,
-  totalMessagesProcessed: admin.totalMessagesProcessed || 0,
-  businessName: admin.businessName,
-  businessPhone: admin.businessPhone,
-  storeUrl: admin.storeUrl,
-  storeCategory: admin.storeCategory,
-  supportEmail: admin.supportEmail,
-  currency: admin.currency || 'INR',
-  timezone: admin.timezone || 'UTC',
-  theme: admin.theme || 'light',
-  webBotEnabled: admin.webBotEnabled === true,
-  aiBotEnabled: admin.aiBotEnabled !== false,
-  aiDraftMode: admin.aiDraftMode === true,
-  shopifyEnabled: admin.shopifyEnabled !== false,
-  woocommerceEnabled: admin.woocommerceEnabled !== false,
-  profileCompleted: admin.profileCompleted === true,
-  profileCompletedAt: admin.profileCompletedAt,
-  trialStartedAt: admin.trialStartedAt,
-  selfSignupTrial: admin.selfSignupTrial === true,
-  trialBroadcastsUsed: admin.trialBroadcastsUsed || 0,
-  whatsappConnected: admin.whatsappConnected === true,
-  allowedPages: Array.isArray(admin.allowedPages) ? admin.allowedPages : null,
-  customBranding: admin.customBranding || { logoUrl: null, brandName: null, removeCredits: false }
-});
+const buildAdminPayload = (admin) => {
+  const { resolveCountryForMerchant } = require('../../utils/countryCatalog');
+  return {
+    id: admin._id,
+    email: admin.email,
+    name: admin.name,
+    role: admin.role,
+    lastLogin: admin.lastLogin,
+    createdAt: admin.createdAt,
+    subscriptionPlan: admin.subscriptionPlan,
+    subscriptionStatus: admin.subscriptionStatus,
+    subscriptionStartDate: admin.subscriptionStartDate,
+    subscriptionEndDate: admin.subscriptionEndDate,
+    monthlyPrice: admin.monthlyPrice,
+    geminiTokensUsed: admin.geminiTokensUsed || 0,
+    geminiTokensLimit: admin.geminiTokensLimit || 10000,
+    totalMessagesProcessed: admin.totalMessagesProcessed || 0,
+    businessName: admin.businessName,
+    businessPhone: admin.businessPhone,
+    storeUrl: admin.storeUrl,
+    storeCategory: admin.storeCategory,
+    supportEmail: admin.supportEmail,
+    country: resolveCountryForMerchant({ country: admin.country, businessPhone: admin.businessPhone }),
+    currency: admin.currency || 'INR',
+    timezone: admin.timezone || 'UTC',
+    theme: admin.theme || 'light',
+    webBotEnabled: admin.webBotEnabled === true,
+    aiBotEnabled: admin.aiBotEnabled !== false,
+    aiDraftMode: admin.aiDraftMode === true,
+    shopifyEnabled: admin.shopifyEnabled !== false,
+    woocommerceEnabled: admin.woocommerceEnabled !== false,
+    profileCompleted: admin.profileCompleted === true,
+    profileCompletedAt: admin.profileCompletedAt,
+    trialStartedAt: admin.trialStartedAt,
+    selfSignupTrial: admin.selfSignupTrial === true,
+    trialBroadcastsUsed: admin.trialBroadcastsUsed || 0,
+    whatsappConnected: admin.whatsappConnected === true,
+    allowedPages: Array.isArray(admin.allowedPages) ? admin.allowedPages : null,
+    customBranding: admin.customBranding || { logoUrl: null, brandName: null, removeCredits: false }
+  };
+};
 
 const ABSOLUTE_SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000; // 7 days max absolute lifetime
 const IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000; // 2 hours idle timeout for admin dashboard
@@ -843,7 +855,7 @@ exports.upgradePlan = async (req, res) => {
  */
 exports.updateProfile = async (req, res) => {
   try {
-    const { name, businessName, businessPhone, storeUrl, storeCategory, supportEmail, currency, timezone, theme, aiBotEnabled, aiDraftMode, customBranding } = req.body;
+    const { name, businessName, businessPhone, storeUrl, storeCategory, supportEmail, country, currency, timezone, theme, aiBotEnabled, aiDraftMode, customBranding } = req.body;
     
     const admin = await Admin.findById(req.admin._id);
     if (!admin) {
@@ -856,6 +868,18 @@ exports.updateProfile = async (req, res) => {
     if (storeUrl !== undefined) admin.storeUrl = storeUrl;
     if (storeCategory !== undefined) admin.storeCategory = storeCategory;
     if (supportEmail !== undefined) admin.supportEmail = supportEmail;
+    if (country !== undefined) {
+      const { normalizeCountryCode } = require('../../utils/countryCatalog');
+      const normalized = normalizeCountryCode(country);
+      if (!normalized) {
+        return res.status(400).json({ success: false, error: 'Select a valid 2-letter country code.' });
+      }
+      admin.country = normalized;
+    } else if (businessPhone !== undefined && !admin.country) {
+      const { detectCountryFromPhone } = require('../../utils/countryCatalog');
+      const detected = detectCountryFromPhone(businessPhone);
+      if (detected) admin.country = detected.code;
+    }
     if (currency !== undefined) admin.currency = currency;
     if (timezone !== undefined) admin.timezone = timezone;
     if (theme !== undefined) admin.theme = theme;

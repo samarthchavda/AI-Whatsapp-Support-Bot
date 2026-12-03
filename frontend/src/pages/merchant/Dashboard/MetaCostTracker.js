@@ -4,13 +4,16 @@ import {
   FaBullhorn,
   FaCreditCard,
   FaExternalLinkAlt,
+  FaGlobe,
   FaHeadset,
   FaInfoCircle,
+  FaKey,
   FaRegClock,
   FaShippingFast,
   FaSyncAlt
 } from 'react-icons/fa';
 import { getWhatsAppCostAnalytics } from '../../../services/api';
+import { COUNTRIES, formatCurrencyAmount, getCountryInfo } from '../../../utils/countryCatalog';
 import './MetaCostTracker.css';
 
 const periods = [
@@ -22,28 +25,33 @@ const periods = [
 ];
 
 const money = (value, currency = 'INR') => {
-  const curr = currency || 'INR';
-  const num = value != null ? Number(value) : 0;
-  try {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: curr,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(num);
-  } catch (_) {
-    return `₹${num.toFixed(2)}`;
-  }
+  if (value === null || value === undefined) return '—';
+  return formatCurrencyAmount(value, currency || 'INR', { minDecimals: 2, maxDecimals: 2 });
 };
 
-const count = (value) => Number(value || 0).toLocaleString('en-IN');
+const formatRate = (value, currency = 'USD') => {
+  if (value === 0) return 'Free';
+  if (value === null || value === undefined) return '—';
+  const num = Number(value);
+  const maxDecimals = num < 0.05 ? 4 : num < 1 ? 3 : 2;
+  return formatCurrencyAmount(num, currency || 'USD', { minDecimals: 2, maxDecimals });
+};
 
-function MetaCostTracker() {
+const count = (value) => Number(value || 0).toLocaleString();
+
+function MetaCostTracker({ admin }) {
   const [period, setPeriod] = useState('this_month');
+  const [selectedCountry, setSelectedCountry] = useState(() => admin?.country || '');
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const requestId = useRef(0);
+
+  useEffect(() => {
+    if (admin?.country) {
+      setSelectedCountry(admin.country);
+    }
+  }, [admin?.country]);
 
   const load = useCallback(async () => {
     const currentRequest = ++requestId.current;
@@ -51,26 +59,13 @@ function MetaCostTracker() {
     setError('');
     try {
       if (typeof getWhatsAppCostAnalytics === 'function') {
-        const response = await getWhatsAppCostAnalytics(period);
+        const response = await getWhatsAppCostAnalytics(period, selectedCountry || null);
         if (requestId.current === currentRequest) {
-          setAnalytics(response.data?.data || null);
-        }
-      } else {
-        if (requestId.current === currentRequest) {
-          setAnalytics({
-            period,
-            currency: 'INR',
-            source: 'rate_card_estimate',
-            totalEstimatedCost: 0,
-            categories: {
-              marketing: { count: 0, cost: 0 },
-              utility: { count: 0, cost: 0 },
-              service: { count: 0, totalCount: 0, cost: 0 },
-              authentication: { count: 0, cost: 0 }
-            },
-            dailyBreakdown: [],
-            freeTier: { used: 0, limit: 1000 }
-          });
+          const data = response.data?.data || null;
+          setAnalytics(data);
+          if (!selectedCountry && data?.countryCode) {
+            setSelectedCountry(data.countryCode);
+          }
         }
       }
     } catch (_) {
@@ -82,7 +77,7 @@ function MetaCostTracker() {
         setLoading(false);
       }
     }
-  }, [period]);
+  }, [period, selectedCountry]);
 
   useEffect(() => {
     load();
@@ -92,6 +87,9 @@ function MetaCostTracker() {
   const source = analytics?.source;
   const categories = analytics?.categories || {};
   const freeTier = analytics?.freeTier;
+  const rateCard = analytics?.countryRateCard || null;
+  const activeCountryCode = selectedCountry || rateCard?.countryCode || admin?.country || 'IN';
+  const activeCountryInfo = getCountryInfo(activeCountryCode);
   const progress = freeTier?.used != null && freeTier?.limit ? Math.min(100, Math.round((freeTier.used / freeTier.limit) * 100)) : 0;
   const periodLabel = periods.find((item) => item.value === period)?.label || 'This month';
   const metaBillingUrl = analytics?.metaBillingUrl || (analytics?.wabaId
@@ -104,9 +102,24 @@ function MetaCostTracker() {
         <div>
           <span className="meta-cost-eyebrow">META CLOUD API · MESSAGING CHARGES</span>
           <h2 className="meta-cost-title">Know what your messages cost.</h2>
-          <p className="meta-cost-subtitle">Delivered-message volume and approximate Meta charges for your connected business account.</p>
+          <p className="meta-cost-subtitle">
+            Country-wise Meta WhatsApp Cloud API rates and delivered-message charges for your business account.
+          </p>
         </div>
         <div className="meta-cost-actions">
+          <div className="meta-cost-period-group">
+            <label htmlFor="meta-cost-country">Country</label>
+            <select
+              id="meta-cost-country"
+              value={activeCountryCode}
+              onChange={(event) => setSelectedCountry(event.target.value)}
+              aria-label="Preview Meta rates by country"
+            >
+              {COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
+              ))}
+            </select>
+          </div>
           <div className="meta-cost-period-group">
             <label htmlFor="meta-cost-period">Period</label>
             <select id="meta-cost-period" value={period} onChange={(event) => setPeriod(event.target.value)}>
@@ -127,6 +140,58 @@ function MetaCostTracker() {
         </div>
       </div>
 
+      {/* Country-Wise Meta Per-Message Pricing Card (Automatic based on Account Country) */}
+      {rateCard && (
+        <div className="meta-rate-card-panel">
+          <div className="meta-rate-card-head">
+            <div className="meta-rate-card-title-row">
+              <FaGlobe />
+              <div>
+                <strong>
+                  Meta WhatsApp Rates · {rateCard.flag || activeCountryInfo.flag} {rateCard.countryName || activeCountryInfo.name} ({rateCard.currency})
+                </strong>
+                <span>
+                  Per delivered message · {rateCard.serviceWindowNote}
+                </span>
+              </div>
+            </div>
+            <Link to="/dashboard/profile" className="meta-rate-edit-link">
+              Edit default country in Profile →
+            </Link>
+          </div>
+          <div className="meta-rate-grid">
+            <div className="meta-rate-item">
+              <span><FaBullhorn /> Marketing</span>
+              <strong>{formatRate(rateCard.rates?.marketing, rateCard.currency)}</strong>
+              {rateCard.currency !== 'USD' && rateCard.usdRates?.marketing != null && (
+                <small>≈ {formatRate(rateCard.usdRates.marketing, 'USD')} / msg</small>
+              )}
+            </div>
+            <div className="meta-rate-item">
+              <span><FaShippingFast /> Utility</span>
+              <strong>{formatRate(rateCard.rates?.utility, rateCard.currency)}</strong>
+              {rateCard.currency !== 'USD' && rateCard.usdRates?.utility != null ? (
+                <small>≈ {formatRate(rateCard.usdRates.utility, 'USD')} · Free in 24h</small>
+              ) : (
+                <small>Free inside 24h window</small>
+              )}
+            </div>
+            <div className="meta-rate-item">
+              <span><FaKey /> Authentication</span>
+              <strong>{formatRate(rateCard.rates?.authentication, rateCard.currency)}</strong>
+              {rateCard.currency !== 'USD' && rateCard.usdRates?.authentication != null && (
+                <small>≈ {formatRate(rateCard.usdRates.authentication, 'USD')} / msg</small>
+              )}
+            </div>
+            <div className="meta-rate-item">
+              <span><FaHeadset /> Service</span>
+              <strong>{formatRate(rateCard.rates?.service, rateCard.currency)}</strong>
+              <small>Free customer-service window</small>
+            </div>
+          </div>
+        </div>
+      )}
+
       {loading && (
         <div className="meta-cost-state" role="status">
           <FaRegClock /> Loading Meta messaging charges…
@@ -143,8 +208,8 @@ function MetaCostTracker() {
       {!loading && !error && source === 'not_connected' && (
         <div className="meta-cost-state">
           <FaCreditCard />
-          <h3>Connect WhatsApp to see messaging charges</h3>
-          <p>Connect your Meta WhatsApp API credentials to see live usage and charges.</p>
+          <h3>Connect WhatsApp to see live messaging charges</h3>
+          <p>Connect your Meta WhatsApp API credentials to track real-time usage and Meta billing in your account currency.</p>
           <Link to="/dashboard/whatsapp-connect">Connect WhatsApp</Link>
         </div>
       )}
@@ -177,7 +242,7 @@ function MetaCostTracker() {
               <FaCreditCard />
               <span>Meta messaging spend</span>
               <strong>{money(analytics.totalEstimatedCost, analytics.currency)}</strong>
-              <small>{analytics.currency ? `${analytics.currency} · approximate spend` : 'INR · estimated Meta spend'}</small>
+              <small>{analytics.currency ? `${analytics.currency} · Meta WABA billing currency` : 'Billing currency unavailable'}</small>
             </div>
             <div className="meta-cost-metric">
               <FaBullhorn />
@@ -219,6 +284,44 @@ function MetaCostTracker() {
               {freeTier.phones?.length > 1 && (
                 <small>Across {freeTier.phones.length} business numbers. Allowance is separate for each number.</small>
               )}
+            </div>
+          )}
+
+          {Array.isArray(analytics.countryBreakdown) && analytics.countryBreakdown.length > 0 && (
+            <div className="meta-cost-breakdown">
+              <div className="meta-cost-breakdown-head">
+                <h3>Country breakdown</h3>
+                <span>Recipient market distribution ({analytics.countryBreakdown.length} {analytics.countryBreakdown.length === 1 ? 'country' : 'countries'})</span>
+              </div>
+              <div className="meta-cost-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Country</th>
+                      <th>Marketing</th>
+                      <th>Utility</th>
+                      <th>Auth</th>
+                      <th>Service</th>
+                      <th>Cost ({analytics.currency || 'Meta'})</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {analytics.countryBreakdown.map((row) => {
+                      const info = getCountryInfo(row.country);
+                      return (
+                        <tr key={row.country}>
+                          <td>{info.flag} {info.name} ({row.country})</td>
+                          <td>{count(row.marketing)}</td>
+                          <td>{count(row.utility)}</td>
+                          <td>{count(row.authentication)}</td>
+                          <td>{count(row.service)}</td>
+                          <td>{money(row.cost, analytics.currency)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
@@ -269,7 +372,7 @@ function MetaCostTracker() {
           <div className="meta-cost-billing-note">
             <FaInfoCircle />
             <div>
-              <strong>Billing Note:</strong> The current balance in your Meta Billing Hub (e.g. unbilled ₹22.44 on your Visa card) reflects total unpaid charges awaiting Meta's auto-debit threshold. The cards above show delivered message charges for the selected period (<strong>{periodLabel}</strong>).
+              <strong>Billing Note:</strong> The balance in your Meta Billing Hub reflects total unpaid charges awaiting Meta&apos;s auto-debit threshold in your WABA currency. The cards above show delivered message charges for <strong>{periodLabel}</strong>.
             </div>
           </div>
         </>

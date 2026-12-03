@@ -301,6 +301,13 @@ const adminSchema = new mongoose.Schema({
   supportEmail: {
     type: String
   },
+  country: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    maxlength: 2,
+    default: null
+  },
   currency: {
     type: String,
     default: 'USD'

@@ -14,7 +14,7 @@ const SOCKET_URL = process.env.REACT_APP_API_URL?.replace('/api', '') ||
 
 const formatCount = (value) => Number(value || 0).toLocaleString('en-IN');
 const formatMoney = (value, currency = 'INR') =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value);
+  new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: currency || 'INR', maximumFractionDigits: 0 }).format(value);
 
 function UsageMeter({ label, value, limit, detail }) {
   const hasLimit = typeof limit === 'number' && limit >= 0;
@@ -33,7 +33,7 @@ function UsageMeter({ label, value, limit, detail }) {
   );
 }
 
-function Dashboard() {
+function Dashboard({ admin }) {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -179,7 +179,7 @@ function Dashboard() {
         </section>
       </div>
 
-      <MetaCostTracker />
+      <MetaCostTracker admin={admin} />
 
       <div className="merchant-dashboard-panels">
         <section className="merchant-dashboard-panel">

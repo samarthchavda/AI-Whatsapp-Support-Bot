@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { FaArrowRight, FaEye, FaEyeSlash } from 'react-icons/fa';
+import { COUNTRIES, detectCountryFromPhone, getCountryByCode } from '../lib/countryCatalog';
 
-const initialValues = { name: '', businessName: '', businessPhone: '', email: '', password: '', confirmPassword: '', termsAccepted: false };
+const initialValues = { name: '', businessName: '', businessPhone: '', country: 'IN', email: '', password: '', confirmPassword: '', termsAccepted: false };
 
 function validate(values) {
   const errors = {};
@@ -12,6 +13,7 @@ function validate(values) {
   if (!values.businessName.trim() || values.businessName.trim().length > 120) errors.businessName = 'Enter your business name (up to 120 characters).';
   const digits = values.businessPhone.replace(/\D/g, '');
   if (!/^[+\d\s().-]+$/.test(values.businessPhone) || digits.length < 10 || digits.length > 15) errors.businessPhone = 'Enter a phone number with 10 to 15 digits.';
+  if (!values.country) errors.country = 'Select your business country.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) errors.email = 'Enter a valid email address.';
   if (values.password.length < 12 || !/[A-Za-z]/.test(values.password) || !/\d/.test(values.password) || new TextEncoder().encode(values.password).length > 72) errors.password = 'Use at least 12 characters with a letter and number (maximum 72 bytes).';
   if (values.confirmPassword !== values.password) errors.confirmPassword = 'Passwords do not match.';
@@ -26,10 +28,28 @@ export default function SignupPage() {
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [detectedHint, setDetectedHint] = useState('');
 
   const update = (event) => {
     const { name, type, checked, value } = event.target;
     const next = { ...values, [name]: type === 'checkbox' ? checked : value };
+
+    if (name === 'businessPhone') {
+      const detected = detectCountryFromPhone(value);
+      if (detected) {
+        next.country = detected.code;
+        setDetectedHint(`Auto-detected: ${detected.flag} ${detected.name} (${detected.dialCode})`);
+      } else {
+        setDetectedHint('');
+      }
+    } else if (name === 'country') {
+      const selected = getCountryByCode(value);
+      setDetectedHint('');
+      if (selected && !values.businessPhone.trim()) {
+        next.businessPhone = `${selected.dialCode} `;
+      }
+    }
+
     setValues(next);
     setServerError('');
     if (touched[name]) setErrors(validate(next));
@@ -55,8 +75,8 @@ export default function SignupPage() {
         credentials: 'include',
         body: JSON.stringify({
           name: values.name.trim(), businessName: values.businessName.trim(),
-          businessPhone: values.businessPhone.trim(), email: values.email.trim(),
-          password: values.password, termsAccepted: values.termsAccepted
+          businessPhone: values.businessPhone.trim(), country: values.country,
+          email: values.email.trim(), password: values.password, termsAccepted: values.termsAccepted
         })
       });
       const result = await response.json();
@@ -109,7 +129,29 @@ export default function SignupPage() {
               {field('businessName', 'Business name', 'text', 'Your store or company', 'organization', 120)}
             </div>
             <div className="field-row">
-              {field('businessPhone', 'Business phone', 'tel', '+91 98765 43210', 'tel', 24)}
+              <div className="field">
+                <label htmlFor="signup-businessPhone">Business phone</label>
+                <input id="signup-businessPhone" name="businessPhone" type="tel" value={values.businessPhone} onChange={update} onBlur={blur}
+                  placeholder="+91 98765 43210" autoComplete="tel" maxLength={24}
+                  aria-invalid={Boolean(touched.businessPhone && errors.businessPhone)} aria-describedby={touched.businessPhone && errors.businessPhone ? 'signup-businessPhone-error' : 'signup-businessPhone-help'} required />
+                {touched.businessPhone && errors.businessPhone ? (
+                  <span id="signup-businessPhone-error" className="field-error">{errors.businessPhone}</span>
+                ) : (
+                  <span id="signup-businessPhone-help" className="field-help">{detectedHint || 'Include country code (e.g. +91, +1, +971) to auto-detect country.'}</span>
+                )}
+              </div>
+              <div className="field">
+                <label htmlFor="signup-country">Country / Region</label>
+                <select id="signup-country" name="country" value={values.country} onChange={update} onBlur={blur}
+                  aria-invalid={Boolean(touched.country && errors.country)} required>
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.dialCode})</option>
+                  ))}
+                </select>
+                {touched.country && errors.country && <span className="field-error">{errors.country}</span>}
+              </div>
+            </div>
+            <div className="field-row">
               {field('email', 'Work email', 'email', 'you@company.com', 'email', 254)}
             </div>
             <div className="field-row">

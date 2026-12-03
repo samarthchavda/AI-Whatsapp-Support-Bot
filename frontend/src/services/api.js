@@ -126,7 +126,8 @@ api.interceptors.response.use(
 
 // Dashboard
 export const getDashboardStats = () => api.get('/dashboard/stats');
-export const getWhatsAppCostAnalytics = (period = 'this_month') => api.get('/whatsapp/analytics/costs', { params: { period } });
+export const getWhatsAppCostAnalytics = (period = 'this_month', country = null) =>
+  api.get('/whatsapp/analytics/costs', { params: country ? { period, country } : { period } });
 
 // Conversations
 export const getConversations = (params) => api.get('/conversations', { params });

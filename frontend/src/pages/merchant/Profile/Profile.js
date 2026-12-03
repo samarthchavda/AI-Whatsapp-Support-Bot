@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { updateAdminProfile, getAdminProfile, changeAdminPassword } from '../../../services/api';
+import { COUNTRIES, detectCountryFromPhone } from '../../../utils/countryCatalog';
 import {
   FaUser,
   FaStore,
@@ -30,6 +31,7 @@ const MERCHANT_EDITABLE_FIELDS = [
   'storeUrl',
   'storeCategory',
   'supportEmail',
+  'country',
   'timezone',
   'aiDraftMode'
 ];
@@ -49,6 +51,7 @@ function Profile({ admin, onUpdateAdmin }) {
     storeUrl: '',
     storeCategory: '',
     supportEmail: '',
+    country: 'IN',
     currency: 'USD',
     timezone: 'UTC',
     theme: 'light',
@@ -141,10 +144,16 @@ function Profile({ admin, onUpdateAdmin }) {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setProfileData((prev) => ({
-      ...prev,
-      [name]: value
-    }));
+    setProfileData((prev) => {
+      const next = { ...prev, [name]: value };
+      if (name === 'businessPhone') {
+        const detected = detectCountryFromPhone(value);
+        if (detected) {
+          next.country = detected.code;
+        }
+      }
+      return next;
+    });
   };
 
   const handleSave = async (e) => {
@@ -163,6 +172,7 @@ function Profile({ admin, onUpdateAdmin }) {
             storeUrl: profileData.storeUrl,
             storeCategory: profileData.storeCategory,
             supportEmail: profileData.supportEmail,
+            country: profileData.country,
             currency: profileData.currency,
             timezone: profileData.timezone,
             theme: profileData.theme,
@@ -545,6 +555,30 @@ function Profile({ admin, onUpdateAdmin }) {
               <div className="form-group-grid">
                 {!isSuperAdmin && (
                   <div className="form-group">
+                    <label htmlFor="country">Business country / Meta region</label>
+                    <div className="input-with-icon">
+                      <FaGlobe className="input-icon" />
+                      <select
+                        id="country"
+                        name="country"
+                        value={profileData.country || 'IN'}
+                        onChange={handleChange}
+                      >
+                        {COUNTRIES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.flag} {c.name} ({c.dialCode})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <small style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+                      Auto-detected from your phone number. Edit anytime to update country-wise Meta messaging rates on Dashboard.
+                    </small>
+                  </div>
+                )}
+
+                {!isSuperAdmin && (
+                  <div className="form-group">
                     <label htmlFor="currency">Store currency</label>
                     <div className="input-with-icon">
                       <FaDollarSign className="input-icon" />
@@ -560,7 +594,7 @@ function Profile({ admin, onUpdateAdmin }) {
                   </div>
                 )}
 
-                <div className={`form-group${isSuperAdmin ? ' full-width' : ''}`}>
+                <div className="form-group full-width">
                   <label htmlFor="timezone">Timezone</label>
                   <div className="input-with-icon">
                     <FaClock className="input-icon" />

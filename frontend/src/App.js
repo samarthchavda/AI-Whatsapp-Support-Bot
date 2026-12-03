@@ -113,7 +113,7 @@ function DefaultDashboardLanding({ admin }) {
   if (admin && admin.role === 'super_admin') {
     return <Navigate to="/dashboard/super-admin" replace />;
   }
-  return <Dashboard />;
+  return <Dashboard admin={admin} />;
 }
 
 const MERCHANT_VISIBLE_PATHS = new Set([

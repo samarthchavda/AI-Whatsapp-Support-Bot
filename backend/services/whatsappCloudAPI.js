@@ -3,6 +3,8 @@
 
 const axios = require('axios');
 const { getPoints, getConfiguredInrRates, summarize } = require('./metaCostAnalytics');
+const { resolveCountryForMerchant } = require('../utils/countryCatalog');
+const { getMetaRateCardForCountry } = require('../config/metaRateCards');
 
 class WhatsAppCloudAPI {
   constructor() {
@@ -56,8 +58,11 @@ class WhatsAppCloudAPI {
   async getEstimatedCosts(adminId, timeRange = 'this_month') {
     const Admin = require('../models/Admin');
     const Conversation = require('../models/Conversation');
-    const admin = await Admin.findById(adminId).select('+whatsappAccessToken +whatsappBusinessAccountId +whatsappPhoneNumberId');
+    const admin = await Admin.findById(adminId).select('+whatsappAccessToken +whatsappBusinessAccountId +whatsappPhoneNumberId country businessPhone');
     if (!admin) throw new Error('Merchant account not found.');
+
+    const resolvedCountry = resolveCountryForMerchant({ country: admin.country, businessPhone: admin.businessPhone });
+    const countryRateCard = getMetaRateCardForCountry(resolvedCountry);
 
     const periods = new Set(['today', 'last_7_days', 'last_30_days', 'this_month', 'last_month']);
     if (!periods.has(timeRange)) throw new Error('Unsupported analytics period.');
@@ -83,10 +88,13 @@ class WhatsAppCloudAPI {
 
     const base = {
       period: timeRange, currency: null, source: 'unavailable', totalEstimatedCost: null,
-      categories: {}, dailyBreakdown: [], freeTier: { used: 0, limit: 1000, phones: [] },
+      categories: {}, dailyBreakdown: [], countryBreakdown: [],
+      freeTier: { used: 0, limit: 1000, phones: [] },
       localDeliveredMessages: 0, reconciliation: null, metaBillingUrl: billingUrl,
       wabaId: admin.whatsappBusinessAccountId || null,
-      accountName: null
+      accountName: null,
+      countryCode: resolvedCountry,
+      countryRateCard
     };
     if (!admin.whatsappConnected || !admin.whatsappAccessToken || !admin.whatsappBusinessAccountId) {
       return { ...base, source: 'not_connected', warning: 'Connect your own Meta WhatsApp Business account to see messaging charges.' };
@@ -131,6 +139,8 @@ class WhatsAppCloudAPI {
       result.wabaId = admin.whatsappBusinessAccountId;
       result.accountName = accountName;
       result.metaBillingUrl = billingUrl;
+      result.countryCode = resolvedCountry;
+      result.countryRateCard = countryRateCard;
       result.reconciliation = {
         metaDeliveredMessages: Object.values(result.categories).reduce((sum, item) => sum + item.count, 0),
         localDeliveredReplies: localDeliveredMessages,

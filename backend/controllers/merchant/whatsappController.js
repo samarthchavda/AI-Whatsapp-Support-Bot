@@ -41,6 +41,15 @@ exports.getCostAnalytics = async (req, res) => {
   }
   try {
     const data = await whatsappCloudAPI.getEstimatedCosts(req.admin._id, period);
+    if (req.query.country && data && typeof data === 'object') {
+      const { normalizeCountryCode } = require('../../utils/countryCatalog');
+      const { getMetaRateCardForCountry } = require('../../config/metaRateCards');
+      const overrideCode = normalizeCountryCode(req.query.country);
+      if (overrideCode) {
+        data.countryCode = overrideCode;
+        data.countryRateCard = getMetaRateCardForCountry(overrideCode);
+      }
+    }
     return res.json({ success: true, data });
   } catch (error) {
     console.error('Error loading Meta cost analytics:', error);

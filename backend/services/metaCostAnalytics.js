@@ -45,6 +45,7 @@ const summarize = (points, { currency, inrRates, period, localDeliveredMessages 
   const categories = Object.fromEntries(CATEGORIES.map((category) => [category, { count: 0, cost: 0, rate: null }]));
   const daily = new Map();
   const phones = new Map();
+  const byCountry = new Map();
   let missingCost = false;
   let estimated = false;
   const missingCategories = new Set();
@@ -78,6 +79,23 @@ const summarize = (points, { currency, inrRates, period, localDeliveredMessages 
     }
     categories[category].count += count;
     if (cost !== null) categories[category].cost += cost;
+    if (country) {
+      const countryRow = byCountry.get(country) || {
+        country,
+        marketing: 0,
+        utility: 0,
+        authentication: 0,
+        service: 0,
+        totalCount: 0,
+        cost: 0,
+        costAvailable: true
+      };
+      countryRow[category] += count;
+      countryRow.totalCount += count;
+      if (cost === null) countryRow.costAvailable = false;
+      else countryRow.cost += cost;
+      byCountry.set(country, countryRow);
+    }
     if (category === 'service') {
       const item = phones.get(phone) || { phoneNumber: phone, used: 0, limit: FREE_SERVICE_LIMIT, freeReported: false };
       if (type === 'FREE_CUSTOMER_SERVICE') {
@@ -117,6 +135,17 @@ const summarize = (points, { currency, inrRates, period, localDeliveredMessages 
   const dailyBreakdown = [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)).map((row) => ({
     ...row, cost: row.costAvailable ? roundMoney(row.cost) : null
   }));
+  const countryBreakdown = [...byCountry.values()]
+    .sort((a, b) => b.totalCount - a.totalCount)
+    .map((row) => ({
+      country: row.country,
+      marketing: row.marketing,
+      utility: row.utility,
+      authentication: row.authentication,
+      service: row.service,
+      totalCount: row.totalCount,
+      cost: row.costAvailable ? roundMoney(row.cost) : null
+    }));
   return {
     period,
     currency: currency || null,
@@ -124,6 +153,7 @@ const summarize = (points, { currency, inrRates, period, localDeliveredMessages 
     totalEstimatedCost: total,
     categories,
     dailyBreakdown,
+    countryBreakdown,
     freeTier: { used: freeTierUsed, known: freeTierKnown, limit: Math.max(1, phones.size) * FREE_SERVICE_LIMIT, phones: [...phones.values()].map(({ freeReported, ...phone }) => phone) },
     localDeliveredMessages,
     warning: unknownCategories ? `${unknownCategories} Meta analytics row(s) use an unrecognized category and are excluded from the displayed total.` : null,

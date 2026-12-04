@@ -4,6 +4,39 @@ import { Link } from 'react-router-dom';
 import { getAbandonedCarts, getOrders } from '../../../services/api';
 import { FaBroadcastTower, FaPaperPlane, FaTrash, FaClock, FaRedo, FaEye, FaExclamationTriangle } from 'react-icons/fa';
 
+const getTemplateHeaderFormat = (tpl) => {
+  if (!tpl || !Array.isArray(tpl.components)) return null;
+  const headerComp = tpl.components.find(c => c.type === 'HEADER');
+  if (!headerComp) return null;
+  const fmt = String(headerComp.format || '').toUpperCase();
+  if (fmt === 'IMAGE' || fmt === 'VIDEO' || fmt === 'DOCUMENT') return fmt;
+  if (headerComp.text === '[IMAGE]') return 'IMAGE';
+  if (headerComp.text === '[VIDEO]') return 'VIDEO';
+  if (headerComp.text === '[DOCUMENT]') return 'DOCUMENT';
+  return null;
+};
+
+const getTemplateVariableNumbers = (tpl) => {
+  if (!tpl || !Array.isArray(tpl.components)) return [];
+  const bodyComp = tpl.components.find(c => c.type === 'BODY');
+  if (!bodyComp || !bodyComp.text) return [];
+  const matches = bodyComp.text.match(/\{\{(\d+)\}\}/g) || [];
+  const uniqueNums = Array.from(
+    new Set(matches.map(m => parseInt(m.replace(/[{}]/g, ''), 10)).filter(n => Number.isFinite(n) && n > 0))
+  );
+  uniqueNums.sort((a, b) => a - b);
+  return uniqueNums;
+};
+
+const getTemplateSampleValues = (tpl) => {
+  const bodyComp = tpl?.components?.find(c => c.type === 'BODY');
+  const raw = bodyComp?.example?.body_text;
+  if (Array.isArray(raw) && Array.isArray(raw[0])) {
+    return raw[0].map(v => (v != null ? String(v) : ''));
+  }
+  return [];
+};
+
 function Broadcast() {
   const [broadcasts, setBroadcasts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -17,6 +50,7 @@ function Broadcast() {
   const [headerImageUrl, setHeaderImageUrl] = useState('');
   const [previewImageFileUrl, setPreviewImageFileUrl] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState(null);
+  const [templateParams, setTemplateParams] = useState([]);
   const [syncingTemplates, setSyncingTemplates] = useState(false);
   const [whatsappConnectionStatus, setWhatsappConnectionStatus] = useState('checking');
   const connectionCheckIdRef = useRef(0);
@@ -104,6 +138,9 @@ function Broadcast() {
     autoSyncAttemptedRef.current = false;
     setApprovedTemplates([]);
     setSelectedTemplate(null);
+    setTemplateParams([]);
+    setHeaderImageUrl('');
+    setPreviewImageFileUrl('');
     setShowCreateForm(false);
   };
 
@@ -258,7 +295,28 @@ function Broadcast() {
       alert('Select a Meta-approved template before sending a test broadcast.');
       return;
     }
+
+    const requiredHeaderFormat = getTemplateHeaderFormat(selectedTemplate);
+    const headerFile = e.target.headerImage?.files?.[0];
+    if (requiredHeaderFormat && !headerImageUrl.trim() && !headerFile) {
+      alert(`This template requires a ${requiredHeaderFormat} header. Please paste an HTTPS URL or upload a file.`);
+      return;
+    }
+
+    if (selectedTemplate) {
+      const varNums = getTemplateVariableNumbers(selectedTemplate);
+      const missingVars = varNums.filter((num, idx) => num > 1 && !String(templateParams[idx] ?? '').trim());
+      if (missingVars.length > 0) {
+        alert(`Please fill required template variable(s): ${missingVars.map(n => `{{${n}}}`).join(', ')}`);
+        return;
+      }
+    }
+
     const formData = new FormData(e.target);
+
+    if (selectedTemplate) {
+      formData.set('templateParamsJson', JSON.stringify(templateParams));
+    }
 
     if (reusedBroadcast) {
       formData.set('recipientSource', 'reuse');
@@ -284,10 +342,31 @@ function Broadcast() {
         setUploadProgress(null);
         setRecipientSource('csv');
         setReusedBroadcast(null);
+        setSelectedTemplate(null);
+        setTemplateParams([]);
+        setHeaderImageUrl('');
+        setPreviewImageFileUrl('');
         fetchBroadcasts();
         refreshPreviewAccess();
-        alert('Broadcast created successfully!');
         e.target.reset();
+
+        const sentCount = Number(response.data.sentCount || 0);
+        const failedCount = Number(response.data.failedCount || 0);
+        const failureReason = response.data.firstFailureReason;
+        const createdId = response.data.broadcast?._id;
+
+        if (response.data.broadcast?.status === 'failed' || (failedCount > 0 && sentCount === 0)) {
+          alert(`Broadcast delivery failed (${failedCount} failed). Reason: ${failureReason || 'See recipient logs for details.'}`);
+          if (createdId) {
+            handleViewDetails(createdId);
+          }
+        } else if (failedCount > 0 && sentCount > 0) {
+          alert(`Broadcast sent with partial delivery: ${sentCount} sent, ${failedCount} failed.${failureReason ? `\nFirst error: ${failureReason}` : ''}`);
+        } else if (sentCount > 0) {
+          alert(`Broadcast sent successfully to ${sentCount} recipient(s)!`);
+        } else {
+          alert('Broadcast created successfully!');
+        }
       }
     } catch (error) {
       setUploadProgress(null);
@@ -338,16 +417,21 @@ function Broadcast() {
     window.URL.revokeObjectURL(url);
   };
 
-  const getStatusBadge = (status) => {
+  const getStatusBadge = (status, sentCount = 0, failedCount = 0) => {
+    const isPartial = status === 'completed' && Number(failedCount) > 0 && Number(sentCount) > 0;
+    const isAllFailed = status === 'completed' && Number(failedCount) > 0 && Number(sentCount) === 0;
+    const effectiveStatus = isAllFailed ? 'failed' : isPartial ? 'partial' : status;
+
     const statusConfig = {
       draft: { color: 'var(--text-muted)', background: 'var(--bg-hover)', label: 'Draft' },
       scheduled: { color: 'var(--warning)', background: '#fcefd9', label: 'Scheduled' },
       sending: { color: 'var(--brand)', background: 'var(--brand-light)', label: 'Sending' },
       completed: { color: 'var(--success)', background: 'var(--brand-light)', label: 'Completed' },
+      partial: { color: 'var(--warning)', background: '#fcefd9', label: 'Partial' },
       failed: { color: 'var(--danger)', background: '#fbe4e1', label: 'Failed' }
     };
 
-    const config = statusConfig[status] || statusConfig.draft;
+    const config = statusConfig[effectiveStatus] || statusConfig.draft;
     
     return (
       <span className="badge" style={{ background: config.background, color: config.color }}>
@@ -509,17 +593,30 @@ function Broadcast() {
 
                 <input type="hidden" name="templateLanguage" value={selectedTemplate?.language || 'en_US'} />
                 <input type="hidden" name="templateId" value={selectedTemplate?._id || ''} />
+                <input type="hidden" name="templateName" value={selectedTemplate?.name || ''} />
 
                 <select
-                  name="templateName"
+                  aria-label="WhatsApp Template"
+                  value={selectedTemplate ? (selectedTemplate._id || `${selectedTemplate.name}::${selectedTemplate.language || 'en_US'}`) : ''}
                   onChange={(e) => {
-                    const selectedName = e.target.value;
-                    if (!selectedName) {
+                    const selectedKey = e.target.value;
+                    if (!selectedKey) {
                       setSelectedTemplate(null);
+                      setTemplateParams([]);
                       return;
                     }
-                    const tpl = approvedTemplates.find(t => t.name === selectedName || t._id === selectedName);
+                    const tpl = approvedTemplates.find(t =>
+                      (t._id || `${t.name}::${t.language || 'en_US'}`) === selectedKey ||
+                      t.name === selectedKey
+                    );
                     setSelectedTemplate(tpl || null);
+                    const varNums = getTemplateVariableNumbers(tpl);
+                    const samples = getTemplateSampleValues(tpl);
+                    const initialParams = varNums.map((num, idx) => (
+                      num === 1 ? '{{name}}' : (samples[idx] || '')
+                    ));
+                    setTemplateParams(initialParams);
+
                     if (tpl && tpl.components) {
                       const bodyComp = tpl.components.find(c => c.type === 'BODY');
                       if (bodyComp && bodyComp.text) {
@@ -543,10 +640,11 @@ function Broadcast() {
                 >
                   <option value="">-- Choose Approved Meta Template --</option>
                   {approvedTemplates.map(tpl => {
-                    const isImageTpl = tpl.components?.some(c => c.type === 'HEADER' && (c.format === 'IMAGE' || c.text === '[IMAGE]'));
+                    const hdrFmt = getTemplateHeaderFormat(tpl);
+                    const tplKey = tpl._id || `${tpl.name}::${tpl.language || 'en_US'}`;
                     return (
-                      <option key={tpl._id} value={tpl.name}>
-                        {isImageTpl ? '📸 ' : ''}{tpl.name} ({tpl.language || 'en_US'} · {tpl.category}) {isImageTpl ? '[Image Header]' : ''}
+                      <option key={tplKey} value={tplKey}>
+                        {hdrFmt ? '📸 ' : ''}{tpl.name} ({tpl.language || 'en_US'} · {tpl.category}) {hdrFmt ? `[${hdrFmt} Header]` : ''}
                       </option>
                     );
                   })}
@@ -568,30 +666,77 @@ function Broadcast() {
                 )}
               </div>
 
-              {/* Header Image (Dynamically shown ONLY when an Image Template is selected or media attached) */}
-              {((selectedTemplate?.components?.some(c => c.type === 'HEADER' && (c.format === 'IMAGE' || c.format === 'VIDEO' || c.format === 'DOCUMENT' || c.text === '[IMAGE]'))) || headerImageUrl || previewImageFileUrl) && (
+              {/* Template Body Variables (Shown when selected template defines {{1}}, {{2}}, ... placeholders) */}
+              {selectedTemplate && getTemplateVariableNumbers(selectedTemplate).length > 0 && (() => {
+                const varNums = getTemplateVariableNumbers(selectedTemplate);
+                const samples = getTemplateSampleValues(selectedTemplate);
+                return (
+                  <div className="filter-group" style={{ gridColumn: 'span 2', background: 'var(--bg-hover)', padding: '16px', borderRadius: '14px', border: '1px solid var(--border-default)' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-primary)', fontWeight: '700', fontSize: '14px', marginBottom: '6px' }}>
+                      🧩 Template Variables ({varNums.length})
+                    </label>
+                    <small style={{ color: 'var(--text-secondary)', fontSize: '12px', display: 'block', marginBottom: '12px' }}>
+                      Meta requires a value for every placeholder in the template. Keep <code>{'{{name}}'}</code> in Variable 1 to personalize with each recipient&apos;s name.
+                    </small>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                      {varNums.map((num, idx) => (
+                        <div key={num}>
+                          <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px', fontWeight: '600' }}>
+                            Variable {`{{${num}}}`} {num > 1 ? '*' : '(Personalization)'}
+                          </span>
+                          <input
+                            type="text"
+                            aria-label={`Template variable ${num}`}
+                            required={num > 1}
+                            value={templateParams[idx] ?? ''}
+                            onChange={(e) => {
+                              const next = [...templateParams];
+                              next[idx] = e.target.value;
+                              setTemplateParams(next);
+                            }}
+                            placeholder={num === 1 ? '{{name}}' : (samples[idx] ? `e.g., ${samples[idx]}` : `Value for {{${num}}}`)}
+                            style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-default)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: '13px' }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Header Media (Dynamically shown ONLY when a Media Header Template is selected or media attached) */}
+              {(getTemplateHeaderFormat(selectedTemplate) || headerImageUrl || previewImageFileUrl) && (() => {
+                const hdrFmt = getTemplateHeaderFormat(selectedTemplate) || 'IMAGE';
+                const acceptAttr = hdrFmt === 'VIDEO'
+                  ? 'video/mp4,video/3gpp'
+                  : hdrFmt === 'DOCUMENT'
+                    ? 'application/pdf'
+                    : 'image/jpeg,image/png,image/webp';
+                return (
                 <div className="filter-group" style={{ gridColumn: 'span 2', background: 'var(--brand-light)', padding: '18px', borderRadius: '14px', border: '1px solid var(--border-default)' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--brand)', fontWeight: '700', fontSize: '14px', marginBottom: '8px' }}>
-                    📸 Media Header (Required for Selected Image Template)
+                    📸 Media Header ({hdrFmt} Required for Selected Template)
                   </label>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px', marginTop: '8px' }}>
                     <div>
-                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Option A: Paste Image URL (HTTPS)</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Option A: Paste {hdrFmt === 'IMAGE' ? 'Image' : hdrFmt === 'VIDEO' ? 'Video' : 'Document'} URL (HTTPS)</span>
                       <input
                         type="url"
                         name="headerImageUrl"
                         value={headerImageUrl}
                         onChange={(e) => setHeaderImageUrl(e.target.value)}
-                        placeholder="e.g., https://kwickbot.in/assets/banner.jpg"
+                        placeholder={hdrFmt === 'IMAGE' ? 'e.g., https://kwickbot.in/assets/banner.jpg' : 'e.g., https://kwickbot.in/assets/media'}
                         style={{ width: '100%', padding: '11px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: '13px' }}
                       />
                     </div>
                     <div>
-                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px', fontWeight: '600' }}>Option B: Upload Image File</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px', fontWeight: '600' }}>
+                        Option B: Upload {hdrFmt === 'IMAGE' ? 'Image (JPG/PNG/WEBP)' : hdrFmt === 'VIDEO' ? 'Video (or use Option A URL)' : 'PDF (or use Option A URL)'}
+                      </span>
                       <input
                         type="file"
                         name="headerImage"
-                        accept="image/*"
+                        accept={acceptAttr}
                         onChange={(e) => {
                           if (e.target.files && e.target.files[0]) {
                             setPreviewImageFileUrl(URL.createObjectURL(e.target.files[0]));
@@ -602,7 +747,7 @@ function Broadcast() {
                     </div>
                   </div>
 
-                  {(headerImageUrl || previewImageFileUrl) && (
+                  {hdrFmt === 'IMAGE' && (headerImageUrl || previewImageFileUrl) && (
                     <div style={{ marginTop: '14px', display: 'flex', alignItems: 'center', gap: '14px', background: 'var(--brand-light)', padding: '10px 14px', borderRadius: '10px' }}>
                       <span style={{ fontSize: '12px', color: 'var(--brand)', fontWeight: '700' }}>Live Image Header Preview:</span>
                       <img 
@@ -614,7 +759,8 @@ function Broadcast() {
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
 
               <div className="filter-group" style={{ gridColumn: 'span 2' }}>
                 <label>Message *</label>
@@ -806,6 +952,10 @@ function Broadcast() {
                   setShowCreateForm(false);
                   setReusedBroadcast(null);
                   setRecipientSource('csv');
+                  setSelectedTemplate(null);
+                  setTemplateParams([]);
+                  setHeaderImageUrl('');
+                  setPreviewImageFileUrl('');
                 }}
               >
                 Cancel
@@ -869,7 +1019,7 @@ function Broadcast() {
                     </div>
                   </td>
                   <td style={{ padding: '12px 10px' }}>{broadcast.totalRecipients}</td>
-                  <td style={{ padding: '12px 10px' }}>{getStatusBadge(broadcast.status)}</td>
+                  <td style={{ padding: '12px 10px' }}>{getStatusBadge(broadcast.status, broadcast.sentCount, broadcast.failedCount)}</td>
                   <td style={{ padding: '12px 10px' }}>
                     <div style={{ fontSize: '12px' }}>
                       <div style={{ color: 'var(--success)', fontWeight: '600' }}>Sent: {broadcast.sentCount || 0}</div>

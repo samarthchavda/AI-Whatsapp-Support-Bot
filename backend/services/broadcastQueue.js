@@ -1,6 +1,7 @@
 const Broadcast = require('../models/Broadcast');
 const Admin = require('../models/Admin');
 const whatsappCloudAPI = require('./whatsappCloudAPI');
+const { getDefaultSendingWhatsappCredentials } = require('./whatsappConnectionLimit');
 
 // Simple fallback without Redis
 let useQueue = false;
@@ -27,10 +28,17 @@ async function sendBroadcastWithoutQueue(broadcastId, { claimed = false } = {}) 
       return { skipped: true, status: existing.status };
     }
 
-    // Fetch admin credentials for sending messages
+    // Fetch admin credentials for sending messages (primary or active multi-number connection)
     const admin = await Admin.findById(broadcast.admin);
     let customCredentials = null;
-    if (admin && admin.whatsappAccessToken && admin.whatsappPhoneNumberId) {
+    const resolvedCreds = admin ? getDefaultSendingWhatsappCredentials(admin) : null;
+    if (resolvedCreds?.accessToken && resolvedCreds?.phoneNumberId) {
+      customCredentials = {
+        accessToken: resolvedCreds.accessToken,
+        phoneNumberId: resolvedCreds.phoneNumberId,
+        businessAccountId: resolvedCreds.businessAccountId
+      };
+    } else if (admin && admin.whatsappAccessToken && admin.whatsappPhoneNumberId) {
       customCredentials = {
         accessToken: admin.whatsappAccessToken,
         phoneNumberId: admin.whatsappPhoneNumberId,
@@ -47,10 +55,12 @@ async function sendBroadcastWithoutQueue(broadcastId, { claimed = false } = {}) 
     let matchedTemplate = null;
 
     if (broadcast.templateName) {
-      matchedTemplate = await Template.findOne({ adminId: broadcast.admin, name: broadcast.templateName });
-      if (!matchedTemplate) {
-        matchedTemplate = await Template.findOne({ name: broadcast.templateName });
-      }
+      const lang = broadcast.templateLanguage || 'en_US';
+      matchedTemplate =
+        await Template.findOne({ adminId: broadcast.admin, name: broadcast.templateName, language: lang })
+        || await Template.findOne({ adminId: broadcast.admin, name: broadcast.templateName })
+        || await Template.findOne({ name: broadcast.templateName, language: lang })
+        || await Template.findOne({ name: broadcast.templateName });
       if (matchedTemplate) {
         broadcast.templateLanguage = matchedTemplate.language || broadcast.templateLanguage || 'en_US';
         await broadcast.save().catch(() => {});
@@ -93,18 +103,23 @@ async function sendBroadcastWithoutQueue(broadcastId, { claimed = false } = {}) 
       }
     }
 
-    // Inspect template to know exact number of variables expected in body
-    let expectedParamCount = 0;
+    // Inspect template to know exact unique variables and header media format expected
+    let expectedVarNumbers = [];
+    let headerMediaFormat = null;
     if (matchedTemplate && Array.isArray(matchedTemplate.components)) {
+      const headerComp = matchedTemplate.components.find(c => c.type === 'HEADER');
+      if (headerComp && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(String(headerComp.format || '').toUpperCase())) {
+        headerMediaFormat = String(headerComp.format).toLowerCase();
+      }
       const bodyComp = matchedTemplate.components.find(c => c.type === 'BODY');
       if (bodyComp && bodyComp.text) {
-        const varMatches = bodyComp.text.match(/\{\{\d+\}\}/g) || [];
-        expectedParamCount = varMatches.length;
+        expectedVarNumbers = [...new Set([...bodyComp.text.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1])))].sort((a, b) => a - b);
       }
     } else if (broadcast.templateName) {
       const hasPlaceholders = /\{\{(\d+|name)\}\}/i.test(broadcast.message || '');
-      expectedParamCount = hasPlaceholders ? 1 : 0;
+      expectedVarNumbers = hasPlaceholders ? [1] : [];
     }
+    const expectedParamCount = expectedVarNumbers.length;
 
     // Send messages sequentially
     for (let i = 0; i < broadcast.recipients.length; i++) {
@@ -129,14 +144,30 @@ async function sendBroadcastWithoutQueue(broadcastId, { claimed = false } = {}) 
 
         if (broadcast.templateName) {
           let params = [];
+          const recipientName = recipient.name || 'there';
+          const storedParams = Array.isArray(broadcast.templateParams) ? broadcast.templateParams : [];
+
           if (expectedParamCount > 0) {
-            params.push(recipient.name || 'there');
-            if (expectedParamCount > 1 && Array.isArray(broadcast.templateParams)) {
+            if (storedParams.length >= expectedParamCount) {
+              // Full parameter list (e.g. ['{{name}}', '#1001', ...])
+              for (let pIdx = 0; pIdx < expectedParamCount; pIdx++) {
+                const rawVal = String(storedParams[pIdx] ?? '');
+                const resolved = rawVal.replace(/\{\{name\}\}/gi, recipientName).trim() || recipientName;
+                params.push(resolved);
+              }
+            } else {
+              // Legacy format: {{1}} = recipientName, {{2..N}} from storedParams[0..]
+              params.push(recipientName);
               for (let pIdx = 0; pIdx < expectedParamCount - 1; pIdx++) {
-                params.push(broadcast.templateParams[pIdx] || '');
+                const rawVal = String(storedParams[pIdx] ?? '').trim();
+                params.push(rawVal ? rawVal.replace(/\{\{name\}\}/gi, recipientName) : recipientName);
               }
             }
           }
+
+          const headerMediaArg = (broadcast.headerImageUrl && headerMediaFormat)
+            ? { url: broadcast.headerImageUrl, type: headerMediaFormat }
+            : broadcast.headerImageUrl;
 
           console.log(`📤 Sending WhatsApp TEMPLATE [${broadcast.templateName}] (${broadcast.templateLanguage || 'en_US'}) with ${params.length} params to ${targetPhone}...`);
           sendResult = await whatsappCloudAPI.sendTemplateMessage(
@@ -145,7 +176,7 @@ async function sendBroadcastWithoutQueue(broadcastId, { claimed = false } = {}) 
             broadcast.templateLanguage || 'en_US',
             params,
             customCredentials,
-            broadcast.headerImageUrl
+            headerMediaArg
           );
         } else {
           const personalizedMessage = broadcast.message.replace(/{{name}}/gi, recipient.name || 'there');
@@ -237,5 +268,6 @@ async function getQueueStats() {
 module.exports = {
   broadcastQueue: null,
   addBroadcastToQueue,
+  sendBroadcastWithoutQueue,
   getQueueStats
 };

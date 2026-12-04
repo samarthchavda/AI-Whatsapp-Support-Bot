@@ -44,4 +44,29 @@ function getReceivingWhatsappCredentials(admin, phoneNumberId) {
   } : null;
 }
 
-module.exports = { getWhatsappConnectionLimit, getActiveWhatsappPhoneIds, selectWhatsappPhone, getReceivingWhatsappCredentials };
+function getDefaultSendingWhatsappCredentials(admin) {
+  if (admin?.whatsappConnected && admin?.whatsappAccessToken && admin?.whatsappPhoneNumberId) {
+    return {
+      accessToken: admin.whatsappAccessToken,
+      phoneNumberId: admin.whatsappPhoneNumberId,
+      businessAccountId: admin.whatsappBusinessAccountId
+    };
+  }
+  const activeConnections = (admin?.whatsappConnections || []).filter(
+    item => item.isActive !== false && item.accessToken && item.phoneNumberId
+  );
+  const connection = activeConnections.find(item => item.isDefault) || activeConnections[0] || null;
+  return connection ? {
+    accessToken: connection.accessToken,
+    phoneNumberId: connection.phoneNumberId,
+    businessAccountId: connection.businessAccountId
+  } : null;
+}
+
+module.exports = {
+  getWhatsappConnectionLimit,
+  getActiveWhatsappPhoneIds,
+  selectWhatsappPhone,
+  getReceivingWhatsappCredentials,
+  getDefaultSendingWhatsappCredentials
+};

@@ -465,17 +465,21 @@ class WhatsAppCloudAPI {
       const components = [];
 
       if (headerImageUrl) {
-        components.push({
-          type: 'header',
-          parameters: [
-            {
-              type: 'image',
-              image: {
-                link: headerImageUrl
-              }
-            }
-          ]
-        });
+        const mediaType = (typeof headerImageUrl === 'object' && headerImageUrl.type)
+          ? String(headerImageUrl.type).toLowerCase()
+          : 'image';
+        const mediaUrl = (typeof headerImageUrl === 'object' && headerImageUrl.url)
+          ? headerImageUrl.url
+          : String(headerImageUrl);
+
+        if (mediaUrl) {
+          const mediaParam = { type: mediaType };
+          mediaParam[mediaType] = { link: mediaUrl };
+          components.push({
+            type: 'header',
+            parameters: [mediaParam]
+          });
+        }
       }
 
       if (formattedParameters.length > 0) {

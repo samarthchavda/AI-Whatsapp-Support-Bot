@@ -6,6 +6,7 @@ const csv = require('csv-parser');
 const { createReadStream } = require('fs');
 const Admin = require('../../models/Admin');
 const { isSelfServePreview, getTrialPolicy } = require('../../services/selfServePreview');
+const { getDefaultSendingWhatsappCredentials } = require('../../services/whatsappConnectionLimit');
 
 const isCrmAutomationPlan = (plan) => ['crm_automation', 'crm-automation'].includes(
   String(plan || '').trim().toLowerCase()
@@ -39,9 +40,10 @@ exports.createBroadcast = async (req, res) => {
       });
     }
 
-    // Verify merchant WhatsApp connection upfront
-    if (!req.admin.whatsappConnected || !req.admin.whatsappAccessToken || !req.admin.whatsappPhoneNumberId) {
-      if (req.file) await fs.unlink(req.file.path).catch(() => {});
+    // Verify merchant WhatsApp connection upfront (primary or active multi-number connection)
+    const activeWaCreds = getDefaultSendingWhatsappCredentials(req.admin);
+    if (!activeWaCreds?.accessToken || !activeWaCreds?.phoneNumberId) {
+      await removeUploadedFiles(req);
       return res.status(400).json({
         success: false,
         error: 'Your WhatsApp Business account is not connected. Please connect your WhatsApp account in WhatsApp Connect before sending broadcasts.'
@@ -219,24 +221,51 @@ exports.createBroadcast = async (req, res) => {
 
     let finalTemplateName = req.body.templateName || null;
     let finalTemplateLanguage = req.body.templateLanguage || null;
-    let finalTemplateParams = req.body.templateParams ? (Array.isArray(req.body.templateParams) ? req.body.templateParams : [req.body.templateParams]) : [];
+    let finalTemplateParams = [];
+    if (req.body.templateParamsJson) {
+      try {
+        const parsedParams = JSON.parse(req.body.templateParamsJson);
+        if (Array.isArray(parsedParams)) {
+          finalTemplateParams = parsedParams.map(v => String(v ?? '').trim());
+        }
+      } catch (_) {}
+    } else if (req.body.templateParams !== undefined) {
+      finalTemplateParams = (Array.isArray(req.body.templateParams) ? req.body.templateParams : [req.body.templateParams])
+        .map(v => String(v ?? '').trim());
+    }
 
     const Template = require('../../models/Template');
+    let resolvedTemplateDoc = null;
     if (req.body.templateId) {
-      const foundTpl = await Template.findOne({ _id: req.body.templateId, adminId: req.admin._id, status: 'APPROVED' }).catch(() => null);
-      if (foundTpl) {
-        finalTemplateName = foundTpl.name;
-        finalTemplateLanguage = foundTpl.language || finalTemplateLanguage || 'en_US';
+      resolvedTemplateDoc = await Template.findOne({ _id: req.body.templateId, adminId: req.admin._id, status: 'APPROVED' }).catch(() => null);
+      if (resolvedTemplateDoc) {
+        finalTemplateName = resolvedTemplateDoc.name;
+        finalTemplateLanguage = resolvedTemplateDoc.language || finalTemplateLanguage || 'en_US';
       }
     }
 
-    if (finalTemplateName && !finalTemplateLanguage) {
-      const foundByName = await Template.findOne({ adminId: req.admin._id, name: finalTemplateName }).catch(() => null);
-      if (foundByName) {
-        finalTemplateLanguage = foundByName.language || 'en_US';
-      } else {
-        finalTemplateLanguage = 'en_US';
+    if (finalTemplateName && !resolvedTemplateDoc) {
+      resolvedTemplateDoc = await Template.findOne({
+        adminId: req.admin._id,
+        name: finalTemplateName,
+        ...(finalTemplateLanguage ? { language: finalTemplateLanguage } : {}),
+        ...(preview ? { status: 'APPROVED' } : {})
+      }).catch(() => null);
+
+      if (!resolvedTemplateDoc && finalTemplateLanguage) {
+        resolvedTemplateDoc = await Template.findOne({
+          adminId: req.admin._id,
+          name: finalTemplateName,
+          ...(preview ? { status: 'APPROVED' } : {})
+        }).catch(() => null);
       }
+
+      if (resolvedTemplateDoc && !finalTemplateLanguage) {
+        finalTemplateLanguage = resolvedTemplateDoc.language || 'en_US';
+      }
+    }
+    if (finalTemplateName && !finalTemplateLanguage) {
+      finalTemplateLanguage = 'en_US';
     }
 
     if (!finalTemplateName) {
@@ -257,6 +286,7 @@ exports.createBroadcast = async (req, res) => {
             maxScore = score;
             finalTemplateName = tpl.name;
             finalTemplateLanguage = tpl.language || 'en_US';
+            resolvedTemplateDoc = tpl;
           }
         }
       }
@@ -266,6 +296,7 @@ exports.createBroadcast = async (req, res) => {
         // If merchant only has 1 approved template, safely default to it to guarantee 24h delivery
         finalTemplateName = approvedTemplates[0].name;
         finalTemplateLanguage = approvedTemplates[0].language || 'en_US';
+        resolvedTemplateDoc = approvedTemplates[0];
         console.log(`✨ Single approved template found: defaulting broadcast to "${finalTemplateName}" (${finalTemplateLanguage})`);
       }
     }
@@ -274,21 +305,64 @@ exports.createBroadcast = async (req, res) => {
       finalTemplateLanguage = 'en_US';
     }
     if (preview) {
-      const approvedTemplate = finalTemplateName && await Template.findOne({ adminId: req.admin._id, name: finalTemplateName, status: 'APPROVED' });
+      const approvedTemplate = (resolvedTemplateDoc && resolvedTemplateDoc.status === 'APPROVED')
+        ? resolvedTemplateDoc
+        : (finalTemplateName && await Template.findOne({ adminId: req.admin._id, name: finalTemplateName, status: 'APPROVED' }));
       if (!approvedTemplate) {
         await removeUploadedFiles(req);
         return res.status(400).json({ success: false, error: 'Choose a Meta-approved template before sending a test broadcast.' });
       }
+      resolvedTemplateDoc = approvedTemplate;
       finalTemplateLanguage = approvedTemplate.language || finalTemplateLanguage;
     }
 
-    let headerImageUrl = req.body.headerImageUrl || null;
+    let headerImageUrl = req.body.headerImageUrl ? String(req.body.headerImageUrl).trim() : null;
     const uploadedHeaderImg = req.files && req.files.headerImage ? req.files.headerImage[0] : null;
     const uploadedCsvFile = req.files && req.files.csvFile ? req.files.csvFile[0] : (req.file || null);
 
     if (uploadedHeaderImg) {
-      const domain = process.env.BACKEND_URL || (req.protocol + '://' + req.get('host'));
+      const reqHost = req.get?.('host') || '';
+      const envBackend = process.env.BACKEND_URL || '';
+      const isEnvLocalTunnel = /loca\.lt|ngrok|localhost|127\.0\.0\.1/i.test(envBackend);
+      const isReqLiveHost = reqHost && !/localhost|127\.0\.0\.1/i.test(reqHost);
+      const domain = (!envBackend || (isEnvLocalTunnel && isReqLiveHost))
+        ? `${req.protocol || 'https'}://${reqHost}`
+        : envBackend.replace(/\/$/, '');
       headerImageUrl = `${domain}/uploads/${uploadedHeaderImg.filename}`;
+    }
+
+    // Validate selected template's required media header and variables before sending to Meta
+    if (resolvedTemplateDoc && Array.isArray(resolvedTemplateDoc.components)) {
+      const mediaHeader = resolvedTemplateDoc.components.find(
+        c => c.type === 'HEADER' && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(String(c.format || '').toUpperCase())
+      );
+      if (mediaHeader && !headerImageUrl) {
+        await removeUploadedFiles(req);
+        return res.status(400).json({
+          success: false,
+          error: `Selected template "${resolvedTemplateDoc.name}" requires a ${String(mediaHeader.format).toLowerCase()} header URL or file upload.`
+        });
+      }
+
+      const bodyComp = resolvedTemplateDoc.components.find(c => c.type === 'BODY');
+      if (bodyComp?.text) {
+        const varNums = [...new Set([...bodyComp.text.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1])))].sort((a, b) => a - b);
+        if (varNums.length > 1) {
+          // If template has {{2}}, {{3}}, ... ensure caller supplied non-empty values for extra variables
+          const suppliedCount = finalTemplateParams.length;
+          const needsAllSlots = suppliedCount >= varNums.length;
+          for (let idx = 1; idx < varNums.length; idx++) {
+            const val = needsAllSlots ? finalTemplateParams[idx] : finalTemplateParams[idx - 1];
+            if (!val || !String(val).trim()) {
+              await removeUploadedFiles(req);
+              return res.status(400).json({
+                success: false,
+                error: `Template "${resolvedTemplateDoc.name}" requires a value for variable {{${varNums[idx]}}}.`
+              });
+            }
+          }
+        }
+      }
     }
 
     // Create broadcast
@@ -386,17 +460,41 @@ exports.createBroadcast = async (req, res) => {
       await fs.unlink(req.file.path).catch(() => {});
     }
 
-    // Add to queue
-    await addBroadcastToQueue(broadcast._id);
+    // Send immediately (await small campaigns for instant delivery feedback; run large campaigns asynchronously)
+    let sentCount = 0;
+    let failedCount = 0;
+    let finalStatus = broadcast.status;
+    let firstFailureReason = null;
+
+    if (recipients.length <= 15) {
+      await addBroadcastToQueue(broadcast._id);
+      const refreshed = await Broadcast.findById(broadcast._id).select('status sentCount failedCount recipients').lean().catch(() => null);
+      if (refreshed) {
+        finalStatus = refreshed.status;
+        sentCount = refreshed.sentCount || 0;
+        failedCount = refreshed.failedCount || 0;
+        const failedRecipient = (refreshed.recipients || []).find(r => r.status === 'failed' && r.error);
+        if (failedRecipient) firstFailureReason = failedRecipient.error;
+      }
+    } else {
+      addBroadcastToQueue(broadcast._id).catch((err) => {
+        console.error('Error executing large background broadcast:', err);
+      });
+    }
 
     res.status(201).json({
       success: true,
-      message: 'Broadcast started successfully',
+      message: failedCount > 0 && sentCount === 0
+        ? `Broadcast processed, but all ${failedCount} messages failed: ${firstFailureReason || 'Check campaign log for Meta error'}`
+        : 'Broadcast started successfully',
       data: {
         id: broadcast._id,
         title: broadcast.title,
         totalRecipients: broadcast.totalRecipients,
-        status: broadcast.status
+        sentCount,
+        failedCount,
+        firstFailureReason,
+        status: finalStatus
       }
     });
   } catch (error) {

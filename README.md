@@ -1003,7 +1003,7 @@ MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/whatsapp-bot
 
 # Google Gemini API
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 
 # OpenAI (Fallback)
 OPENAI_API_KEY=your_openai_key_here
@@ -2067,7 +2067,7 @@ npm test                       # Run unit tests
 
 ```env
 GEMINI_API_KEY                 # Google Gemini API key
-GEMINI_MODEL                   # Model (gemini-2.5-flash)
+GEMINI_MODEL                   # Model (gemini-3.5-flash-lite)
 MONGODB_URI                    # MongoDB connection string
 JWT_SECRET                     # JWT signing key
 PORT                          # Server port (5001)

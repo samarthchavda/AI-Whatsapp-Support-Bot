@@ -25,7 +25,7 @@ const PLACEHOLDER_VALUES = new Set([
 const CONFIG_DEFINITIONS = {
   // AI Engine
   gemini_api_key: { env: 'GEMINI_API_KEY', secret: true, group: 'ai' },
-  gemini_model: { env: 'GEMINI_MODEL', defaultValue: 'gemini-2.5-flash', group: 'ai' },
+  gemini_model: { env: 'GEMINI_MODEL', defaultValue: 'gemini-3.5-flash-lite', group: 'ai' },
   openai_api_key: { env: 'OPENAI_API_KEY', secret: true, group: 'ai' },
   openai_model: { env: 'OPENAI_MODEL', defaultValue: 'gpt-3.5-turbo', group: 'ai' },
   ai_max_output_tokens: { env: 'AI_MAX_OUTPUT_TOKENS', defaultValue: '1000', group: 'ai' },

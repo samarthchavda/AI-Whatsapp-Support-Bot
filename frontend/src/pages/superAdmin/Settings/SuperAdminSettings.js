@@ -26,7 +26,9 @@ const TABS = [
   { id: 'payments', label: 'Payments & GST' }
 ];
 
+// gemini-2.5 and older are not available to new Google AI Studio keys.
 const GEMINI_MODEL_OPTIONS = [
+  'gemini-3.5-flash-lite',
   'gemini-2.5-flash',
   'gemini-2.5-pro',
   'gemini-2.0-flash',
@@ -903,10 +905,13 @@ function SuperAdminSettings() {
                 <select
                   id="cfg-gemini_model"
                   className="cfg-input"
-                  value={integrations.gemini_model || 'gemini-2.5-flash'}
+                  value={integrations.gemini_model || 'gemini-3.5-flash-lite'}
                   onChange={(e) => handleFieldChange('gemini_model', e.target.value)}
                 >
-                  {GEMINI_MODEL_OPTIONS.map((m) => (
+                  {(GEMINI_MODEL_OPTIONS.includes(integrations.gemini_model) || !integrations.gemini_model
+                    ? GEMINI_MODEL_OPTIONS
+                    : [integrations.gemini_model, ...GEMINI_MODEL_OPTIONS]
+                  ).map((m) => (
                     <option key={m} value={m}>
                       {m}
                     </option>

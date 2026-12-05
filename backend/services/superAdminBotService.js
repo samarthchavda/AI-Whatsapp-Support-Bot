@@ -10,7 +10,7 @@ class SuperAdminBotService {
   constructor() {
     this._activeGeminiKey = null;
     this._syncGeminiClient(process.env.GEMINI_API_KEY);
-    this.geminiModelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    this.geminiModelName = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   }
 
   _syncGeminiClient(geminiApiKey) {
@@ -24,9 +24,9 @@ class SuperAdminBotService {
   async ensureRuntimeConfig() {
     const [geminiKey, geminiModel] = await Promise.all([
       runtimeConfig.get('gemini_api_key'),
-      runtimeConfig.get('gemini_model', 'gemini-2.5-flash')
+      runtimeConfig.get('gemini_model', 'gemini-3.5-flash-lite')
     ]);
-    this.geminiModelName = geminiModel || 'gemini-2.5-flash';
+    this.geminiModelName = geminiModel || 'gemini-3.5-flash-lite';
     this._syncGeminiClient(geminiKey);
   }
 

@@ -97,7 +97,7 @@ class TranslationService {
     this._activeGeminiKey = null;
     this._activeOpenAiKey = null;
     this._syncClientsFromValues(process.env.GEMINI_API_KEY, process.env.OPENAI_API_KEY);
-    this.geminiModelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    this.geminiModelName = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     this.openaiModelName = process.env.OPENAI_MODEL || 'gpt-3.5-turbo';
   }
 
@@ -118,11 +118,11 @@ class TranslationService {
   async ensureRuntimeConfig() {
     const [geminiKey, geminiModel, openaiKey, openaiModel] = await Promise.all([
       runtimeConfig.get('gemini_api_key'),
-      runtimeConfig.get('gemini_model', 'gemini-2.5-flash'),
+      runtimeConfig.get('gemini_model', 'gemini-3.5-flash-lite'),
       runtimeConfig.get('openai_api_key'),
       runtimeConfig.get('openai_model', 'gpt-3.5-turbo')
     ]);
-    this.geminiModelName = geminiModel || 'gemini-2.5-flash';
+    this.geminiModelName = geminiModel || 'gemini-3.5-flash-lite';
     this.openaiModelName = openaiModel || 'gpt-3.5-turbo';
     this._syncClientsFromValues(geminiKey, openaiKey);
   }

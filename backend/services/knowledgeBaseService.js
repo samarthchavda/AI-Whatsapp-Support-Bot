@@ -387,7 +387,7 @@ Now answer the customer's question accurately using ONLY the Knowledge Base abov
       if (!client) {
         throw new Error('GEMINI_API_KEY not configured');
       }
-      const geminiModelName = (await runtimeConfig.get('gemini_model', 'gemini-2.5-flash')) || 'gemini-2.5-flash';
+      const geminiModelName = (await runtimeConfig.get('gemini_model', 'gemini-3.5-flash-lite')) || 'gemini-3.5-flash-lite';
       const model = client.getGenerativeModel({
         model: geminiModelName,
         systemInstruction: systemInstruction,

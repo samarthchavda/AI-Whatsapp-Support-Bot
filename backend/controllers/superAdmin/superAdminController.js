@@ -1285,7 +1285,7 @@ exports.updateGlobalSettings = async (req, res) => {
           : await runtimeConfig.get('gemini_api_key');
       const modelName =
         (model && String(model).trim()) ||
-        (await runtimeConfig.get('gemini_model', 'gemini-2.5-flash'));
+        (await runtimeConfig.get('gemini_model', 'gemini-3.5-flash-lite'));
 
       if (!candidateKey) {
         return res.status(400).json({
@@ -2787,7 +2787,7 @@ exports.getAIUsageStatus = async (req, res) => {
         email: m.email,
         businessName: m.businessName || '',
         subscriptionPlan: m.subscriptionPlan || 'starter',
-        aiModel: m.aiModel || 'gemini-2.5-flash',
+        aiModel: m.aiModel || 'gemini-3.5-flash-lite',
         geminiTokensUsed: used,
         geminiTokensLimit: limit,
         remaining,
@@ -3186,7 +3186,7 @@ exports.getSystemHealthStatus = async (req, res) => {
         name: 'AI / Gemini',
         status: geminiConfigured ? 'Configured' : 'Not configured',
         healthy: geminiConfigured,
-        detail: geminiConfigured ? `Model: ${runtimeConfig.getSync('gemini_model', 'gemini-2.5-flash')}` : 'Missing Gemini API key',
+        detail: geminiConfigured ? `Model: ${runtimeConfig.getSync('gemini_model', 'gemini-3.5-flash-lite')}` : 'Missing Gemini API key',
         source: sources.gemini_api_key || 'unset',
         settingsTab: 'ai'
       },

@@ -19,7 +19,7 @@ class AIService {
     this._activeGeminiKey = null;
     this._activeOpenAiKey = null;
     this._syncClientsFromValues(process.env.GEMINI_API_KEY, process.env.OPENAI_API_KEY);
-    this.geminiModelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    this.geminiModelName = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     this.openaiModelName = process.env.OPENAI_MODEL || 'gpt-3.5-turbo';
 
     this.highPriorityKeywords = (process.env.HIGH_PRIORITY_KEYWORDS || 'urgent,critical,emergency,refund,complaint,angry,frustrated,unacceptable')
@@ -75,7 +75,7 @@ class AIService {
         maxPerMin
       ] = await Promise.all([
         runtimeConfig.get('gemini_api_key'),
-        runtimeConfig.get('gemini_model', 'gemini-2.5-flash'),
+        runtimeConfig.get('gemini_model', 'gemini-3.5-flash-lite'),
         runtimeConfig.get('openai_api_key'),
         runtimeConfig.get('openai_model', 'gpt-3.5-turbo'),
         runtimeConfig.get('high_priority_keywords'),
@@ -84,7 +84,7 @@ class AIService {
       ]);
 
       this._syncClientsFromValues(geminiKey, openaiKey);
-      this.geminiModelName = geminiModel || 'gemini-2.5-flash';
+      this.geminiModelName = geminiModel || 'gemini-3.5-flash-lite';
       this.openaiModelName = openaiModel || 'gpt-3.5-turbo';
 
       if (keywords && typeof keywords === 'string') {
@@ -2596,7 +2596,7 @@ Response format must be ONLY the product name or "NONE". Do not write any other 
     if (this.gemini) {
       try {
         const model = this.gemini.getGenerativeModel({
-          model: this.geminiModelName || 'gemini-2.5-flash',
+          model: this.geminiModelName || 'gemini-3.5-flash-lite',
           generationConfig: {
             temperature: 0.3,
             maxOutputTokens: 500,

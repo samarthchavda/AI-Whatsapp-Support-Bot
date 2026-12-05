@@ -72,6 +72,12 @@ const orderSchema = new mongoose.Schema({
     type: Date
   },
   notes: String,
+  // Set when the customer taps Confirm / Cancel on a WhatsApp automation message
+  customerConfirmation: {
+    status: { type: String, enum: [null, 'confirmed', 'cancel_requested'], default: null },
+    at: { type: Date, default: null },
+    source: { type: String, default: null }
+  },
   csvFile: {
     filename: String,
     path: String,

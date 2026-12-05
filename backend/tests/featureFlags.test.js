@@ -145,7 +145,8 @@ describe('Super Admin Feature Flags Backend Enforcement', () => {
       });
       const responsePayload = res.json.mock.calls[0][0].data;
       expect(responsePayload.flags.length).toBe(PREDEFINED_FLAG_KEYS.length);
-      expect(responsePayload.flags.every((f) => f.isEnabled === true)).toBe(true);
+      const { FEATURE_FLAG_MAP } = require('../services/featureFlagService');
+      expect(responsePayload.flags.every((f) => f.isEnabled === FEATURE_FLAG_MAP.get(f.key).defaultEnabled)).toBe(true);
     });
 
     test('toggleFeatureFlag allows predefined flags and saves log to AuditLog', async () => {

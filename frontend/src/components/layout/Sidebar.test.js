@@ -97,7 +97,7 @@ test('merchant pages follow the support, commerce, automation, and setup workflo
 
   const destinations = [...nav.querySelectorAll('.nav-links a')].map(link => link.getAttribute('href'));
   expect(destinations).toEqual([
-    '/dashboard', '/dashboard/live-chat', '/dashboard/escalations',
+    '/dashboard', '/dashboard/live-chat',
     '/dashboard/leads',
     '/dashboard/knowledge-base', '/dashboard/templates', '/dashboard/broadcast',
     '/dashboard/analytics', '/dashboard/whatsapp-connect', '/dashboard/shopify',

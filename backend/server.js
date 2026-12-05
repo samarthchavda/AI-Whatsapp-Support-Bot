@@ -139,7 +139,11 @@ app.get(/^\/uploads\/(headerImage-\d+-\d+\.(?:jpe?g|png|webp))$/i, (req, res) =>
   });
 });
 app.use('/uploads', (req, res) => res.status(404).json({ error: 'Not found' }));
-app.use(morgan('dev'));
+// The per-store webhook URL contains a bearer secret. WebhookAuth logs safe
+// request metadata; keep the full URL out of application access logs.
+app.use(morgan('dev', {
+  skip: (req) => /^\/api\/webhooks\/(?:shopify|woocommerce)\/[a-f0-9]{64}(?:\/|\?|$)/i.test(req.originalUrl || '')
+}));
 
 // Socket.IO connection handling
 io.on('connection', (socket) => {
@@ -255,6 +259,10 @@ mongoose.connect(mongoUri, {
     const { startConversationRetentionScheduler } = require('./services/conversationRetentionService');
     startConversationRetentionScheduler(cron);
 
+    // WhatsApp automations: sends due steps every minute (does nothing while
+    // the automationEngineEnabled switch is off).
+    require('./services/automation/engine').startAutomationWorker(cron);
+
     // Schedule Shopify order sync for all active Shopify integrations
     const shopifyOrderSyncService = require('./services/shopifyOrderSyncService');
     const shopifySyncSchedule = process.env.SHOPIFY_SYNC_CRON || '*/15 * * * *';
@@ -326,6 +334,7 @@ app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/traffic', trafficRoutes);
 app.use('/api/abandoned-carts', abandonedCartRoutes);
+app.use('/api/automations', require('./routes/automationRoutes'));
 app.use('/api/blog', blogRoutes);
 app.use('/api/merchant-leads', require('./routes/merchantLeadRoutes'));
 app.use('/api/support-tickets', require('./routes/supportTicketRoutes'));

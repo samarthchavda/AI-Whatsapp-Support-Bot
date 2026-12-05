@@ -7,7 +7,7 @@ import TrialFeatureLockBanner from '../../../components/common/TrialFeatureLockB
 import './Integrations.css';
 import ShopifyGuide from './shopify/ShopifyGuide';
 import { SHOPIFY_GUIDE_STEPS } from './shopify/guideSteps';
-import { getSyncFeedback, isMountedCommerceWebhookUrl, validateShopifyStoreUrl } from './shopify/integrationUi';
+import { getSyncFeedback, isMountedCommerceWebhookUrl, validateShopifyStoreUrl, WEBHOOK_EVENTS, webhookStatusText } from './shopify/integrationUi';
 
 // Optional props (used by the Shopify / WooCommerce store pages):
 //   platform             - show only this platform's card
@@ -395,7 +395,7 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
                       </div>
                     )}
                     <div className="connected-badge">
-                      <FaCheck /> {integration.isActive ? 'Store saved · webhook not verified' : 'Store inactive'}
+                      <FaCheck /> {webhookStatusText(integration)}
                     </div>
                     
                     <div className="integration-details">
@@ -440,8 +440,8 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
                       </div>
                       <small className="webhook-hint">
                         {isMountedCommerceWebhookUrl(integration.webhookUrl, platform.id)
-                          ? `Copy this URL into your ${platform.name} webhook settings.`
-                          : 'Webhook setup is pending: this generated URL is not mounted by the server. Order imports can still be run manually.'}
+                          ? `Copy this URL into your ${platform.name} webhook settings and add it for: ${WEBHOOK_EVENTS[platform.id]}. Keep this URL private; it identifies your store.`
+                          : 'This webhook URL needs a public https address. Order imports can still be run manually.'}
                       </small>
                     </div>
 
@@ -658,7 +658,7 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
                 <ol>
                   <li>Save your store credentials and review the first sync result.</li>
                   <li>Use Sync Orders to import or refresh existing orders.</li>
-                  <li>Configure webhooks when the server reports a verified URL.</li>
+                  <li>Copy the webhook URL into your store's webhook settings for instant order updates.</li>
                 </ol>
               </div>
 

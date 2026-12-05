@@ -45,6 +45,13 @@ const FEATURE_FLAGS = [
     defaultEnabled: true
   },
   {
+    key: 'automationEngineEnabled',
+    name: 'WhatsApp Automations Engine',
+    description: 'Lets merchant WhatsApp automations (order, shipping and cart flows) send messages. Off by default until rollout.',
+    scope: 'Scheduler',
+    defaultEnabled: false
+  },
+  {
     key: 'merchantSignupEnabled',
     name: 'Merchant Self-Signup',
     description: 'Controls public self-service merchant trial registration on kwickbot.in.',

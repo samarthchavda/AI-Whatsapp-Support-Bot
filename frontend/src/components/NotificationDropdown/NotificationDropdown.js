@@ -96,7 +96,7 @@ function NotificationDropdown({ admin }) {
                 title: item.customerName ? `Escalation: ${item.customerName}` : 'Customer Escalation Pending',
                 message: item.reason || item.lastMessage || 'Customer requested live human agent response',
                 timestamp: item.updatedAt || item.createdAt || new Date().toISOString(),
-                targetPath: '/dashboard/escalations',
+                targetPath: '/dashboard/live-chat',
                 itemData: { escalationId: item._id, customerPhone: item.customerPhone },
                 iconType: 'escalation'
               });

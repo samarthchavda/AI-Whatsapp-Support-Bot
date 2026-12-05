@@ -33,6 +33,15 @@ const integrationSchema = new mongoose.Schema({
   lastSyncedAt: {
     type: Date
   },
+  // Last time the store called this integration's webhook URL (shows the webhook works)
+  lastWebhookAt: {
+    type: Date,
+    default: null
+  },
+  lastWebhookTopic: {
+    type: String,
+    default: null
+  },
   metadata: {
     storeName: String,
     storeEmail: String,

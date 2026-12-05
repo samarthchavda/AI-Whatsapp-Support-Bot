@@ -576,6 +576,17 @@ async function handleIncomingMessage(message, contactName, matchedAdmin, request
       console.error('Error detecting system number flag:', err.message);
     }
 
+    // Quick reply tap on a WhatsApp automation message: run its button action
+    // (e.g. hand over to live chat, which pauses the AI reply below).
+    if (message.type === 'button' && message.context?.id) {
+      await require('../../services/automation/replies').handleButtonReply({
+        adminId: matchedAdmin._id,
+        message,
+        customerName: contactName,
+        channelPhoneNumberId: requestContext.receivingPhoneNumberId
+      });
+    }
+
     // Process with Merchant AI service (strictly Merchant context)
     const aiResponse = await aiService.processMessage({
       customerPhone,
@@ -725,6 +736,9 @@ async function handleStatusUpdate(status, matchedAdmin = null) {
       });
       emitConversationEvent(updatedConv.admin || matchedAdmin?._id, 'conversation_updated', updatedConv);
     }
+
+    // WhatsApp automation message receipts (only matches automation sends)
+    await require('../../services/automation/replies').recordMessageStatus(status);
 
     // Update Broadcast recipient status if matching messageId or phone number
     const Broadcast = require('../../models/Broadcast');

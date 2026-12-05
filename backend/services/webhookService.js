@@ -7,8 +7,29 @@ const Template = require('../models/Template');
 const whatsappCloudAPI = require('./whatsappCloudAPI');
 const { getNextOrderId } = require('./orderIdService');
 const whatsappWebBot = require('./whatsappWebBot');
+const { getDefaultSendingWhatsappCredentials } = require('./whatsappConnectionLimit');
+
+const NOT_CONNECTED = 'WhatsApp is not connected for this store';
 
 class WebhookService {
+  /**
+   * The store's own WhatsApp number and the approved template mapped to an
+   * event. Order messages always go from the merchant's number (their
+   * templates live in their WhatsApp account), never from Kwickbot's.
+   */
+  async getMappedTemplateSender(adminId, mappedEvent) {
+    const template = await Template.findOne({ adminId, mappedEvent, status: 'APPROVED' });
+    if (!template) return { template: null, credentials: null };
+    const admin = await Admin.findById(adminId);
+    const credentials = getDefaultSendingWhatsappCredentials(admin);
+    let chosen = template;
+    // A store with several numbers: prefer the template from the sending number's account.
+    if (credentials?.businessAccountId && template.businessAccountId && template.businessAccountId !== credentials.businessAccountId) {
+      chosen = await Template.findOne({ adminId, mappedEvent, status: 'APPROVED', businessAccountId: credentials.businessAccountId }) || template;
+    }
+    return { template: chosen, credentials };
+  }
+
   /**
    * Map Shopify order data to our Order schema
    */
@@ -280,11 +301,13 @@ class WebhookService {
 
     let isUpdate = false;
     let oldStatus = null;
+    let oldPaymentStatus = null;
     let customer = null;
 
     if (order) {
       isUpdate = true;
       oldStatus = order.status;
+      oldPaymentStatus = order.paymentStatus;
 
       // Update existing order details
       if (mappedData.status) order.status = mappedData.status;
@@ -420,7 +443,8 @@ class WebhookService {
       externalOrderId: mappedData.externalOrderId,
       processingTime,
       isUpdate,
-      oldStatus
+      oldStatus,
+      oldPaymentStatus
     };
   }
 
@@ -467,8 +491,21 @@ class WebhookService {
     // Find customer to trigger WhatsApp message
     const customer = await Customer.findById(order.customerId);
 
+    // WhatsApp automations (no-op while the automation engine switch is off)
+    const automationEvent = order.status === 'delivered' ? 'order_delivered'
+      : order.status === 'cancelled' ? 'order_cancelled'
+        : order.status === 'shipped' ? 'order_fulfilled' : null;
+    let automationHandled = new Set();
+    if (automationEvent && (order.status !== oldStatus || trackingInfo.trackingNumber)) {
+      automationHandled = await require('./automation/storeEvents').emitOrderEvents({
+        adminId, source, order, isUpdate: true, oldStatus, trackingInfo, events: [automationEvent]
+      });
+    }
+
     let whatsappResult = { success: false, error: 'Customer not found' };
-    if (customer && (order.status !== oldStatus || trackingInfo.trackingNumber)) {
+    if (automationEvent && automationHandled.has(automationEvent)) {
+      whatsappResult = { success: true, error: null, handledByAutomation: true };
+    } else if (customer && (order.status !== oldStatus || trackingInfo.trackingNumber)) {
       whatsappResult = await this.sendTrackingUpdate(order, customer, trackingInfo);
     }
 
@@ -493,14 +530,11 @@ class WebhookService {
         : (order.status === 'delivered' ? 'order_delivered' : 'order_shipped');
 
       // Find mapped template for this event
-      const template = await Template.findOne({
-        adminId: order.admin,
-        mappedEvent: eventType,
-        status: 'APPROVED'
-      });
+      const { template, credentials } = await this.getMappedTemplateSender(order.admin, eventType);
 
       if (template) {
         console.log(`📋 Mapped template found for ${eventType}: ${template.name}`);
+        if (!credentials) return { success: false, error: NOT_CONNECTED };
         
         let parameters = [];
         if (eventType === 'order_shipped') {
@@ -525,7 +559,8 @@ class WebhookService {
           order.customerPhone,
           template.name,
           template.language || 'en_US',
-          parameters
+          parameters,
+          credentials
         );
 
         return {
@@ -611,14 +646,11 @@ Thank you! 🙏`;
   async sendOrderConfirmation(order, customer) {
     try {
       // Find mapped template for 'order_confirmation' event
-      const template = await Template.findOne({
-        adminId: order.admin,
-        mappedEvent: 'order_confirmation',
-        status: 'APPROVED'
-      });
+      const { template, credentials } = await this.getMappedTemplateSender(order.admin, 'order_confirmation');
 
       if (template) {
         console.log(`📋 Mapped template found for order_confirmation: ${template.name}`);
+        if (!credentials) return { success: false, error: NOT_CONNECTED };
         // Default placeholders: {{1}} is Customer Name, {{2}} is Order ID
         const parameters = [
           customer.name || 'Customer',
@@ -629,7 +661,8 @@ Thank you! 🙏`;
           order.customerPhone,
           template.name,
           template.language || 'en_US',
-          parameters
+          parameters,
+          credentials
         );
 
         return {
@@ -795,6 +828,11 @@ Thank you for your order! 🙏`;
     );
 
     console.log(`🛒 Shopify checkout ${cartId} saved/updated with status: ${status}`);
+
+    // WhatsApp automations (no-op while the automation engine switch is off)
+    if (!existingCart && status === 'abandoned') {
+      await require('./automation/storeEvents').emitCartAbandoned({ adminId, cart, source, payload: data });
+    }
     return cart;
   }
 
@@ -804,14 +842,11 @@ Thank you for your order! 🙏`;
   async sendCartRecoveryMessage(cart) {
     try {
       // Find mapped template for 'abandoned_cart' event
-      const template = await Template.findOne({
-        adminId: cart.admin,
-        mappedEvent: 'abandoned_cart',
-        status: 'APPROVED'
-      });
+      const { template, credentials } = await this.getMappedTemplateSender(cart.admin, 'abandoned_cart');
 
       if (template) {
         console.log(`📋 Mapped template found for abandoned_cart: ${template.name}`);
+        if (!credentials) return { success: false, error: NOT_CONNECTED };
         // {{1}} = Customer Name, {{2}} = Checkout URL
         const parameters = [
           cart.customerName || 'Customer',
@@ -822,7 +857,8 @@ Thank you for your order! 🙏`;
           cart.customerPhone,
           template.name,
           template.language || 'en_US',
-          parameters
+          parameters,
+          credentials
         );
 
         return {

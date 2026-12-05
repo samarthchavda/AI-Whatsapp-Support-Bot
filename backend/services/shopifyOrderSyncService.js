@@ -136,6 +136,8 @@ class ShopifyOrderSyncService {
     });
 
     let isNewOrder = false;
+    const oldStatus = order ? order.status : null;
+    const oldPaymentStatus = order ? order.paymentStatus : null;
 
     if (order) {
       if (mappedData.status) order.status = mappedData.status;
@@ -239,6 +241,11 @@ class ShopifyOrderSyncService {
 
       isNewOrder = true;
     }
+
+    // WhatsApp automations (no-op while the automation engine switch is off)
+    await require('./automation/storeEvents').emitOrderEvents({
+      adminId, source: 'shopify', order, isUpdate: !isNewOrder, oldStatus, oldPaymentStatus, payload: shopifyOrder
+    });
 
     return {
       order,

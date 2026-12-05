@@ -194,4 +194,39 @@ router.post(
   externalWebhookController.handleExternalOrder
 );
 
+/**
+ * @openapi
+ * /api/webhooks/{platform}/{secret}:
+ *   post:
+ *     tags:
+ *       - External Webhooks
+ *     summary: Per-merchant store webhook (Shopify orders, fulfillments, checkouts; WooCommerce orders)
+ *     description: The secret in the URL identifies the merchant's store. The X-Shopify-Topic or X-WC-Webhook-Topic header decides how the payload is handled.
+ *     security: []
+ *     parameters:
+ *       - in: path
+ *         name: platform
+ *         required: true
+ *         schema:
+ *           type: string
+ *           enum: [shopify, woocommerce]
+ *       - in: path
+ *         name: secret
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Webhook processed or acknowledged
+ *       404:
+ *         description: Unknown or inactive webhook URL
+ */
+// Declared last so /shopify/orders, /shopify/fulfillments and /woocommerce/orders keep working.
+router.post(
+  '/:platform/:secret',
+  webhookRateLimiter,
+  WebhookAuth.logRequest,
+  externalWebhookController.handleMerchantWebhook
+);
+
 module.exports = router;

@@ -86,13 +86,13 @@ export const SHOPIFY_GUIDE_STEPS = [
   {
     step: 15,
     title: "Retrieve unique Webhook URL",
-    description: "After saving the store, review the first order sync result in Kwickbot. The webhook URL must be verified by Kwickbot before it can be added to Shopify.",
+    description: "After saving the store, review the first order sync result in Kwickbot, then copy the store's Webhook URL from the Shopify Store page. Keep it private: it identifies your store.",
     image: "/guide/shopify/step-15.png"
   },
   {
     step: 16,
     title: "Configure Webhooks in Shopify Settings",
-    description: "When Kwickbot shows a verified webhook URL, configure the supported order event in Shopify and send a test event. Until then, use Sync Orders for imports.",
+    description: "In Shopify Admin go to Settings → Notifications → Webhooks and create a webhook (format JSON) with the Kwickbot URL for: Order creation, Order update, Order cancellation, Order payment, Fulfillment creation, Checkout creation and Checkout update. Send a test notification; Kwickbot shows 'Webhook working' once it arrives.",
     image: "/guide/shopify/step-16.png"
   }
 ];

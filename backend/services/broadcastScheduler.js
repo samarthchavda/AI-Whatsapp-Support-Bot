@@ -42,6 +42,8 @@ async function checkAbandonedCarts() {
         }
         const storeConnected = connectionCache.get(adminKey);
         if (!storeConnected) continue;
+        // A WhatsApp automation already owns this cart: skip the old reminder.
+        if (await require('./automation/storeEvents').cartHandledByAutomation(candidate)) continue;
         // Claim the cart first so only one worker / one run ever sends this reminder
         const cart = await AbandonedCart.findOneAndUpdate(
           { _id: candidate._id, status: 'abandoned' },

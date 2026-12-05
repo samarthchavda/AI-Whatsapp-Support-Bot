@@ -6,7 +6,6 @@ import io from 'socket.io-client';
 import Dashboard from './pages/merchant/Dashboard/Dashboard';
 import Profile from './pages/merchant/Profile/Profile';
 import Conversations from './pages/merchant/Conversations/Conversations';
-import Escalations from './pages/merchant/Escalations/Escalations';
 import WhatsAppConnect from './pages/merchant/WhatsAppConnect/WhatsAppConnect';
 import KnowledgeBase from './pages/merchant/KnowledgeBase/KnowledgeBase';
 import LiveChat from './pages/merchant/LiveChat/LiveChat';
@@ -741,11 +740,8 @@ function App() {
                     />
                     <Route 
                       path="/escalations" 
-                      element={
-                        <ProtectedFeatureRoute pageKey="escalations" title="Human Escalations" requiredFeature="Human Escalation">
-                          <Escalations admin={admin} />
-                        </ProtectedFeatureRoute>
-                      } 
+                      // Escalations page removed: chats that need a human are handled in Chat
+                      element={<Navigate to="/dashboard/live-chat" replace />}
                     />
                     <Route 
                       path="/broadcast" 

@@ -1,4 +1,4 @@
-import { getSyncFeedback, isMountedCommerceWebhookUrl, validateShopifyStoreUrl } from './integrationUi';
+import { getSyncFeedback, isMountedCommerceWebhookUrl, validateShopifyStoreUrl, webhookStatusText } from './integrationUi';
 
 test('accepts supported Shopify store URLs and rejects unrelated hosts', () => {
   expect(validateShopifyStoreUrl('https://my-store.myshopify.com')).toBe(true);
@@ -7,9 +7,19 @@ test('accepts supported Shopify store URLs and rejects unrelated hosts', () => {
   expect(validateShopifyStoreUrl('http://my-store.myshopify.com')).toBe(false);
 });
 
-test('does not treat the current generated secret URL as a mounted webhook route', () => {
+test('accepts the per-store webhook URL and the shared orders route only', () => {
+  const secret = 'a'.repeat(64);
+  expect(isMountedCommerceWebhookUrl(`https://api.example.com/api/webhooks/shopify/${secret}`, 'shopify')).toBe(true);
+  expect(isMountedCommerceWebhookUrl(`https://api.example.com/api/webhooks/woocommerce/${secret}`, 'shopify')).toBe(false);
+  expect(isMountedCommerceWebhookUrl(`http://api.example.com/api/webhooks/shopify/${secret}`, 'shopify')).toBe(false);
   expect(isMountedCommerceWebhookUrl('https://api.example.com/api/webhooks/shopify/secret-value', 'shopify')).toBe(false);
   expect(isMountedCommerceWebhookUrl('https://api.example.com/api/webhooks/shopify/orders', 'shopify')).toBe(true);
+});
+
+test('webhook status shows when the store last called', () => {
+  expect(webhookStatusText({ isActive: false })).toBe('Store inactive');
+  expect(webhookStatusText({ isActive: true })).toBe('Store saved · waiting for first webhook');
+  expect(webhookStatusText({ isActive: true, lastWebhookAt: '2026-12-05T10:00:00Z' })).toMatch(/^Webhook received · last event /);
 });
 
 test('reports partial order syncs with their failed orders', () => {

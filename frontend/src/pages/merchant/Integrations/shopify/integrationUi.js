@@ -31,8 +31,23 @@ export function isMountedCommerceWebhookUrl(value, platform) {
   if (!value || !['shopify', 'woocommerce'].includes(platform)) return false;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.pathname === `/api/webhooks/${platform}/orders`;
+    if (url.protocol !== 'https:') return false;
+    // Per-store URL (/api/webhooks/{platform}/{64-character secret}) or the shared orders route
+    return url.pathname === `/api/webhooks/${platform}/orders`
+      || new RegExp(`^/api/webhooks/${platform}/[a-f0-9]{64}$`).test(url.pathname);
   } catch {
     return false;
   }
+}
+
+// Store events to subscribe to, in the store admin's own wording.
+export const WEBHOOK_EVENTS = {
+  shopify: 'Order creation, Order update, Order cancellation, Order payment, Fulfillment creation, Checkout creation and Checkout update (format JSON)',
+  woocommerce: 'Order created and Order updated (API version WP REST API v3)'
+};
+
+export function webhookStatusText(integration) {
+  if (!integration?.isActive) return 'Store inactive';
+  if (!integration.lastWebhookAt) return 'Store saved · waiting for first webhook';
+  return `Webhook received · last event ${new Date(integration.lastWebhookAt).toLocaleString()}`;
 }

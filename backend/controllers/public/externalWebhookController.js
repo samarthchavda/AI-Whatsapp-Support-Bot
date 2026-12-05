@@ -1,5 +1,6 @@
 const webhookService = require('../../services/webhookService');
 const WebhookLog = require('../../models/WebhookLog');
+const { emitOrderEvents } = require('../../services/automation/storeEvents');
 
 /**
  * Handle external order webhooks
@@ -46,6 +47,18 @@ exports.handleExternalOrder = async (req, res) => {
     const result = await webhookService.processWebhook(source, webhookData, req.adminId);
     order = result.order;
 
+    // WhatsApp automations run first. Events they handle skip the old fixed
+    // message below so the customer never gets two. No-op while the engine is off.
+    const automationHandled = await emitOrderEvents({
+      adminId: order.admin,
+      source,
+      order,
+      isUpdate: result.isUpdate,
+      oldStatus: result.oldStatus,
+      oldPaymentStatus: result.oldPaymentStatus,
+      payload: webhookData
+    });
+
     let whatsappResult = { success: false, error: 'Not attempted' };
 
     if (result.isUpdate) {
@@ -55,7 +68,11 @@ exports.handleExternalOrder = async (req, res) => {
       const isShippedOrDelivered = order.status === 'shipped' || order.status === 'delivered';
       const isCancelled = order.status === 'cancelled';
 
-      if (order.customerPhone && (statusChanged && (isShippedOrDelivered || isCancelled))) {
+      const automationEvent = isCancelled ? 'order_cancelled' : (order.status === 'delivered' ? 'order_delivered' : 'order_fulfilled');
+      if (statusChanged && (isShippedOrDelivered || isCancelled) && automationHandled.has(automationEvent)) {
+        whatsappResult = { success: true, error: null };
+        console.log(`🤖 ${automationEvent} handled by a WhatsApp automation`);
+      } else if (order.customerPhone && (statusChanged && (isShippedOrDelivered || isCancelled))) {
         console.log(`📱 Sending WhatsApp tracking/cancellation update to ${order.customerPhone}...`);
         whatsappResult = await webhookService.sendTrackingUpdate(order, result.customer, {
           trackingNumber: order.trackingNumber,
@@ -72,7 +89,10 @@ exports.handleExternalOrder = async (req, res) => {
       console.log(`✅ Order created: ${order.orderId} (External: ${result.externalOrderId})`);
 
       // Send WhatsApp confirmation
-      if (order.customerPhone) {
+      if (automationHandled.has('order_created')) {
+        whatsappResult = { success: true, error: null };
+        console.log('🤖 order_created handled by a WhatsApp automation');
+      } else if (order.customerPhone) {
         console.log(`📱 Sending WhatsApp confirmation to ${order.customerPhone}...`);
         whatsappResult = await webhookService.sendOrderConfirmation(order, result.customer);
 
@@ -658,3 +678,74 @@ exports.handleShopifyCheckout = async (req, res) => {
   }
 };
 
+
+/**
+ * Per-merchant store webhook: POST /api/webhooks/{shopify|woocommerce}/{webhookSecret}
+ *
+ * The 64-character secret in the URL identifies the merchant's integration
+ * (Shopify signs merchant-created webhooks with a key Kwickbot never sees,
+ * so the URL secret is the authentication). The topic header decides which
+ * existing handler runs; the merchant is passed on as req.adminId so orders
+ * are saved under the right account.
+ */
+const SHOPIFY_ORDER_TOPICS = ['orders/create', 'orders/updated', 'orders/paid', 'orders/cancelled', 'orders/fulfilled', 'orders/partially_fulfilled', 'orders/edited'];
+const SHOPIFY_FULFILLMENT_TOPICS = ['fulfillments/create', 'fulfillments/update'];
+const SHOPIFY_CHECKOUT_TOPICS = ['checkouts/create', 'checkouts/update'];
+const WOO_ORDER_TOPICS = ['order.created', 'order.updated', 'order.restored'];
+
+function merchantWebhookKind(platform, topic, body) {
+  const t = String(topic || '').toLowerCase();
+  if (platform === 'shopify') {
+    if (SHOPIFY_ORDER_TOPICS.includes(t)) return 'order';
+    if (SHOPIFY_FULFILLMENT_TOPICS.includes(t)) return 'fulfillment';
+    if (SHOPIFY_CHECKOUT_TOPICS.includes(t)) return 'checkout';
+    if (t) return 'ignored';
+    // No topic header (manual test): guess from the payload.
+    if (body?.abandoned_checkout_url || body?.abandon_checkout_url) return 'checkout';
+    if (body?.order_id && (body?.tracking_number || body?.tracking_numbers)) return 'fulfillment';
+    if (body?.id && Array.isArray(body?.line_items)) return 'order';
+    return 'ignored';
+  }
+  if (WOO_ORDER_TOPICS.includes(t)) return 'order';
+  if (t) return 'ignored';
+  if (body?.id && Array.isArray(body?.line_items)) return 'order';
+  return 'ignored';
+}
+
+exports.merchantWebhookKind = merchantWebhookKind;
+
+exports.handleMerchantWebhook = async (req, res) => {
+  const platform = String(req.params.platform || '').toLowerCase();
+  const secret = String(req.params.secret || '');
+  if (!['shopify', 'woocommerce'].includes(platform) || !/^[a-f0-9]{64}$/.test(secret)) {
+    return res.status(404).json({ success: false, error: 'Webhook not found' });
+  }
+
+  const Integration = require('../../models/Integration');
+  const integration = await Integration.findOne({ platform, webhookSecret: secret, isActive: true });
+  if (!integration) {
+    return res.status(404).json({ success: false, error: 'Webhook not found' });
+  }
+
+  const topic = platform === 'shopify' ? req.headers['x-shopify-topic'] : req.headers['x-wc-webhook-topic'];
+  const body = req.body || {};
+
+  // WooCommerce sends a form "ping" (webhook_id=...) when the webhook is saved; it must get a 200.
+  const isPing = platform === 'woocommerce' && body.webhook_id && !body.id;
+  const kind = isPing ? 'ping' : merchantWebhookKind(platform, topic, body);
+
+  Integration.updateOne(
+    { _id: integration._id },
+    { $set: { lastWebhookAt: new Date(), lastWebhookTopic: String(topic || kind).slice(0, 60) } }
+  ).catch((err) => console.warn('Could not record webhook time:', err.message));
+
+  if (kind === 'ping' || kind === 'ignored') {
+    return res.status(200).json({ success: true, message: kind === 'ping' ? 'Webhook connected' : `Topic ${topic || 'unknown'} is not used` });
+  }
+
+  req.adminId = integration.adminId;
+  req.params.source = platform;
+  if (kind === 'fulfillment') return exports.handleShopifyFulfillment(req, res);
+  if (kind === 'checkout') return exports.handleShopifyCheckout(req, res);
+  return exports.handleExternalOrder(req, res);
+};

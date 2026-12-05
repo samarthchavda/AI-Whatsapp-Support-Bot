@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { FaHome, FaComments, FaExclamationTriangle, FaPlug, FaSignOutAlt, FaUser, FaBrain, FaCommentDots, FaBroadcastTower, FaChartLine, FaCog, FaCrown, FaFileAlt, FaCoins, FaHeartbeat, FaBullhorn, FaBlog, FaWhatsapp, FaShieldAlt, FaToggleOn, FaTimes, FaTags, FaUserTag, FaCode, FaUserPlus, FaShopify, FaWordpress, FaHeadset, FaChevronDown, FaChevronRight, FaLock, FaAddressBook } from 'react-icons/fa';
+import { FaHome, FaComments, FaPlug, FaSignOutAlt, FaUser, FaBrain, FaCommentDots, FaBroadcastTower, FaChartLine, FaCog, FaCrown, FaFileAlt, FaCoins, FaHeartbeat, FaBullhorn, FaBlog, FaWhatsapp, FaShieldAlt, FaToggleOn, FaTimes, FaTags, FaUserTag, FaCode, FaUserPlus, FaShopify, FaWordpress, FaHeadset, FaChevronDown, FaChevronRight, FaLock, FaAddressBook } from 'react-icons/fa';
 import { useEffectiveAccess } from '../../context/EffectiveAccessContext';
 
 export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onClose }) {
@@ -399,7 +399,7 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
               </div>
 
               {/* Daily support work */}
-              {(isPageAllowed('live_chat') || isPageAllowed('conversations') || isPageAllowed('live-chat') || isPageAllowed('escalations') || (isGrowthContacts && isPageAllowed('contacts'))) && (
+              {(isPageAllowed('live_chat') || isPageAllowed('conversations') || isPageAllowed('live-chat') || (isGrowthContacts && isPageAllowed('contacts'))) && (
                 <div className="nav-section">
                   {isOpen && <div className="nav-section-title">Inbox</div>}
                   <ul className="nav-links">
@@ -417,14 +417,6 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
                         <span className="nav-label">Contacts</span>
                       </Link>
                     </li>}
-                    {isPageAllowed('escalations') && (
-                      <li>
-                        <Link to="/dashboard/escalations" className={isActive('/dashboard/escalations')} title="Escalations">
-                          <FaExclamationTriangle />
-                          <span className="nav-label">Escalations</span>
-                        </Link>
-                      </li>
-                    )}
                   </ul>
                 </div>
               )}

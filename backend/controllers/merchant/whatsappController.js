@@ -1,7 +1,7 @@
 const Template = require('../../models/Template');
 const whatsappCloudAPI = require('../../services/whatsappCloudAPI');
 const GlobalSettings = require('../../models/GlobalSettings');
-const { getReceivingWhatsappCredentials } = require('../../services/whatsappConnectionLimit');
+const { getReceivingWhatsappCredentials, getDefaultSendingWhatsappCredentials } = require('../../services/whatsappConnectionLimit');
 
 const TEMPLATE_NAME_PATTERN = /^[a-z0-9_]+$/;
 const ALLOWED_CATEGORIES = new Set(['MARKETING', 'UTILITY', 'AUTHENTICATION']);
@@ -21,11 +21,12 @@ const templateScope = (admin, credentials) => ({
 });
 
 const listTemplateConnections = (admin) => {
+  const defaultPhoneId = getDefaultSendingWhatsappCredentials(admin)?.phoneNumberId;
   const connections = (admin.whatsappConnections || [])
     .filter(connection => connection.isActive !== false && connection.phoneNumberId && connection.businessAccountId && connection.accessToken)
-    .map(connection => ({ phoneNumberId: connection.phoneNumberId, businessAccountId: connection.businessAccountId, displayPhoneNumber: connection.displayPhoneNumber || connection.phoneNumberId }));
+    .map(connection => ({ phoneNumberId: connection.phoneNumberId, businessAccountId: connection.businessAccountId, displayPhoneNumber: connection.displayPhoneNumber || connection.phoneNumberId, isDefault: String(connection.phoneNumberId) === String(defaultPhoneId) }));
   if (admin.whatsappConnected && admin.whatsappPhoneNumberId && admin.whatsappAccessToken && admin.whatsappBusinessAccountId && !connections.some(connection => String(connection.phoneNumberId) === String(admin.whatsappPhoneNumberId))) {
-    connections.unshift({ phoneNumberId: admin.whatsappPhoneNumberId, businessAccountId: admin.whatsappBusinessAccountId, displayPhoneNumber: admin.whatsappDisplayPhoneNumber || admin.whatsappPhoneNumberId });
+    connections.unshift({ phoneNumberId: admin.whatsappPhoneNumberId, businessAccountId: admin.whatsappBusinessAccountId, displayPhoneNumber: admin.whatsappDisplayPhoneNumber || admin.whatsappPhoneNumberId, isDefault: String(admin.whatsappPhoneNumberId) === String(defaultPhoneId) });
   }
   return connections;
 };

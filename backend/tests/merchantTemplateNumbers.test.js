@@ -22,6 +22,7 @@ describe('templates by connected WhatsApp number', () => {
     const res = response();
     await getTemplateConnections({ admin }, res);
     expect(res.json.mock.calls[0][0].data).toHaveLength(2);
+    expect(res.json.mock.calls[0][0].data.map(connection => connection.isDefault)).toEqual([true, false]);
     expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain('secret');
   });
 

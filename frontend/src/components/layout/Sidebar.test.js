@@ -99,7 +99,7 @@ test('merchant pages follow the support, commerce, automation, and setup workflo
   expect(destinations).toEqual([
     '/dashboard', '/dashboard/live-chat',
     '/dashboard/leads',
-    '/dashboard/knowledge-base', '/dashboard/templates', '/dashboard/broadcast',
+    '/dashboard/automations', '/dashboard/knowledge-base', '/dashboard/templates', '/dashboard/broadcast',
     '/dashboard/analytics', '/dashboard/whatsapp-connect', '/dashboard/shopify',
     '/dashboard/woocommerce', '/dashboard/developer',
     '/dashboard/billing', '/dashboard/profile', '/dashboard/support'

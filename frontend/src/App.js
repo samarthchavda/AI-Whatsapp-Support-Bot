@@ -32,6 +32,7 @@ import SuperAdminBudget from './pages/superAdmin/Budget/SuperAdminBudget';
 import SuperAdminSettings from './pages/superAdmin/Settings/SuperAdminSettings';
 import Billing from './pages/merchant/Billing/Billing';
 import Templates from './pages/merchant/Templates/Templates';
+import Automations from './pages/merchant/Automations/Automations';
 import SuperAdminBlog from './pages/superAdmin/Blog/SuperAdminBlog';
 import MerchantLeads from './pages/merchant/Leads/MerchantLeads';
 import Contacts from './pages/merchant/Contacts/Contacts';
@@ -120,6 +121,8 @@ const MERCHANT_VISIBLE_PATHS = new Set([
   '/dashboard/conversations',
   '/dashboard/contacts',
   '/dashboard/templates',
+  '/dashboard/automations',
+  '/dashboard/automations/new',
   '/dashboard/broadcast',
   '/dashboard/knowledge-base',
   '/dashboard/orders',
@@ -317,7 +320,8 @@ function TrialStatusPopup({ admin }) {
 function MerchantPageGate({ admin, children }) {
   const { pathname } = useLocation();
   const normalizedPath = pathname.replace(/\/$/, '') || '/dashboard';
-  if (admin?.role !== 'super_admin' && !MERCHANT_VISIBLE_PATHS.has(normalizedPath)) {
+  const automationDetail = /^\/dashboard\/automations\/[a-f0-9]{24}(?:\/report)?$/i.test(normalizedPath);
+  if (admin?.role !== 'super_admin' && !MERCHANT_VISIBLE_PATHS.has(normalizedPath) && !automationDetail) {
     return <Navigate to="/dashboard" replace />;
   }
   return children;
@@ -782,6 +786,10 @@ function App() {
                     <Route path="/developer-api" element={<DeveloperApi admin={admin} />} />
                     <Route path="/whatsapp-connect" element={<WhatsAppConnect />} />
                     <Route path="/templates" element={<Templates admin={admin} />} />
+                    <Route path="/automations" element={<Automations view="list" admin={admin} />} />
+                    <Route path="/automations/new" element={<Automations view="editor" admin={admin} />} />
+                    <Route path="/automations/:id" element={<Automations view="editor" admin={admin} />} />
+                    <Route path="/automations/:id/report" element={<Automations view="report" admin={admin} />} />
                     <Route 
                       path="/abandoned-carts" 
                       element={

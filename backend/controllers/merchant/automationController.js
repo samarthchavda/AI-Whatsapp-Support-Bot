@@ -80,7 +80,11 @@ async function statsFor(adminId, automationIds, since = null) {
 
 const emptyStats = () => ({ sent: 0, delivered: 0, read: 0, failed: 0, skipped: 0, recovered: 0, revenue: 0, totalSent: 0, totalDelivered: 0 });
 
-exports.getCatalog = (req, res) => res.json({ success: true, data: getCatalog() });
+exports.getCatalog = async (req, res) => {
+  const { isFeatureEnabled } = require('../../services/featureFlagService');
+  const engineEnabled = await isFeatureEnabled(engine.ENGINE_FLAG);
+  res.json({ success: true, data: { ...getCatalog(), engineEnabled } });
+};
 
 exports.listAutomations = async (req, res) => {
   try {

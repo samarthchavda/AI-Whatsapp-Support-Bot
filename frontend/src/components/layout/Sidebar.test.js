@@ -27,40 +27,70 @@ function MerchantSidebarHarness({ initialPath = '/dashboard', plan = 'starter', 
   );
 }
 
-test('merchant sidebar opens on mouse hover and closes after navigation', () => {
+const setMobile = (isMobile) => {
+  window.matchMedia = jest.fn().mockImplementation((query) => ({
+    matches: isMobile && query.includes('max-width'),
+    media: query,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  }));
+};
+
+afterEach(() => { delete window.matchMedia; });
+
+test('merchant sidebar opens and closes by clicking the logo', () => {
   const { container } = render(<MerchantSidebarHarness />);
   const sidebar = container.querySelector('.sidebar');
   expect(sidebar).not.toHaveClass('sidebar-expanded');
 
-  fireEvent.mouseEnter(sidebar);
+  fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
   expect(sidebar).toHaveClass('sidebar-expanded');
   expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveAttribute('aria-expanded', 'true');
 
-  fireEvent.click(screen.getByRole('link', { name: /Chat/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
   expect(sidebar).not.toHaveClass('sidebar-expanded');
 });
 
-test('merchant sidebar can be opened and closed by keyboard accessible controls', () => {
+test('merchant sidebar logo toggle works from the keyboard', () => {
   const { container } = render(<MerchantSidebarHarness />);
   const sidebar = container.querySelector('.sidebar');
-  fireEvent.focus(screen.getByRole('button', { name: 'Expand sidebar' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Expand sidebar' }), { key: 'Enter' });
   expect(sidebar).toHaveClass('sidebar-expanded');
-  fireEvent.click(screen.getByRole('button', { name: 'Close sidebar' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Collapse sidebar' }), { key: ' ' });
   expect(sidebar).not.toHaveClass('sidebar-expanded');
 });
 
-test('merchant sidebar closes when the pointer leaves the glass drawer', () => {
+test('merchant sidebar no longer opens or closes on hover', () => {
   const { container } = render(<MerchantSidebarHarness />);
   const sidebar = container.querySelector('.sidebar');
   fireEvent.mouseEnter(sidebar);
-  expect(sidebar).toHaveClass('sidebar-expanded');
-  fireEvent.mouseLeave(container.querySelector('.sidebar-inner'));
   expect(sidebar).not.toHaveClass('sidebar-expanded');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+  fireEvent.mouseLeave(container.querySelector('.sidebar-inner'));
+  expect(sidebar).toHaveClass('sidebar-expanded');
+});
+
+test('desktop sidebar stays open after picking a page; mobile drawer closes', () => {
+  setMobile(false);
+  const desktop = render(<MerchantSidebarHarness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+  fireEvent.click(screen.getByRole('link', { name: /Chat/i }));
+  expect(desktop.container.querySelector('.sidebar')).toHaveClass('sidebar-expanded');
+  desktop.unmount();
+
+  setMobile(true);
+  const mobile = render(<MerchantSidebarHarness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+  fireEvent.click(screen.getByRole('link', { name: /Chat/i }));
+  expect(mobile.container.querySelector('.sidebar')).not.toHaveClass('sidebar-expanded');
 });
 
 test('merchant pages follow the support, commerce, automation, and setup workflow', () => {
   const { container } = render(<MerchantSidebarHarness />);
-  fireEvent.mouseEnter(container.querySelector('.sidebar'));
+  fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
   const nav = container.querySelector('#dashboard-sidebar-nav');
   const sections = [...nav.querySelectorAll('.nav-section-title')].map(title => title.textContent);
   expect(sections).toEqual(['Overview', 'Inbox', 'Commerce', 'Automations', 'Insights', 'Connections & Integrations', 'Account']);

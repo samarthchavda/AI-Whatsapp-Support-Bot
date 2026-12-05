@@ -597,3 +597,115 @@ body.dark-theme .App.merchant-portal > .sidebar .nav-links li a.active::before {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------------
+   Merchant sidebar (matches the dashboard design):
+   desktop = pinned panel, logo toggles 248px <-> 72px icon rail;
+   mobile  = drawer opened from the top bar menu button.
+   ------------------------------------------------------------------ */
+.merchant-portal > .sidebar .sidebar-logo-toggle {
+  cursor: pointer;
+  border-radius: 10px;
+  user-select: none;
+}
+
+.merchant-portal > .sidebar .sidebar-logo-toggle:hover {
+  background: #f3f4f1;
+}
+
+.merchant-portal > .sidebar .sidebar-logo-toggle:focus-visible {
+  outline: 3px solid rgba(61, 90, 34, .35);
+  outline-offset: 2px;
+}
+
+.merchant-portal > .sidebar .nav-section-title::before {
+  display: none;
+}
+
+.merchant-portal > .sidebar .nav-section-title {
+  text-transform: uppercase;
+  font-weight: 600;
+  padding: 12px 12px 6px;
+}
+
+.merchant-portal > .sidebar .nav-links li a {
+  min-height: 40px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.App.merchant-portal > .sidebar .nav-links li a.active,
+body.dark-theme .App.merchant-portal > .sidebar .nav-links li a.active {
+  background: #eef3e6 !important;
+  color: #3d5a22 !important;
+  font-weight: 600;
+  box-shadow: none !important;
+}
+
+.App.merchant-portal > .sidebar .nav-links li a.active svg,
+body.dark-theme .App.merchant-portal > .sidebar .nav-links li a.active svg {
+  color: #3d5a22 !important;
+}
+
+.App.merchant-portal > .sidebar .nav-links li a.active::before,
+body.dark-theme .App.merchant-portal > .sidebar .nav-links li a.active::before {
+  display: none !important;
+}
+
+.merchant-portal > .sidebar .sidebar-footer {
+  background: #ffffff;
+}
+
+@media (min-width: 769px) {
+  .App.merchant-portal > .sidebar,
+  .App.merchant-portal > .sidebar.sidebar-expanded {
+    box-shadow: none;
+  }
+
+  .App.merchant-portal > .sidebar.sidebar-expanded {
+    width: 248px;
+  }
+
+  .merchant-portal > .sidebar.sidebar-expanded .sidebar-header {
+    min-height: 72px;
+    padding: 14px 16px;
+  }
+
+  .merchant-portal > .sidebar.sidebar-expanded .sidebar-nav {
+    padding: 8px 12px 20px;
+  }
+
+  .merchant-portal > .sidebar .sidebar-close-btn {
+    display: none;
+  }
+
+  .merchant-portal .main-content {
+    transition: margin-left .25s cubic-bezier(0.4, 0, 0.2, 1), width .25s cubic-bezier(0.4, 0, 0.2, 1), max-width .25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .merchant-portal .main-content.merchant-sidebar-open {
+    margin-left: 248px;
+    width: calc(100% - 248px);
+    max-width: calc(100% - 248px);
+  }
+
+  .merchant-portal .merchant-sidebar-backdrop {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .merchant-portal .main-content {
+    transition: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .merchant-portal .merchant-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(16, 24, 40, .35);
+    z-index: 150;
+  }
+}

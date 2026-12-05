@@ -330,7 +330,21 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     return localStorage.getItem('sidebarOpen') === 'true';
   });
-  const [merchantSidebarOpen, setMerchantSidebarOpen] = useState(false);
+  // Merchant sidebar: on desktop it stays as the user left it (open by default);
+  // on mobile it is a drawer that starts closed.
+  const [merchantSidebarOpen, setMerchantSidebarOpenState] = useState(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 768px)').matches) return false;
+    return localStorage.getItem('merchantSidebarOpen') !== 'false';
+  });
+  const setMerchantSidebarOpen = (value) => {
+    setMerchantSidebarOpenState(prev => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      if (!(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 768px)').matches)) {
+        localStorage.setItem('merchantSidebarOpen', String(next));
+      }
+      return next;
+    });
+  };
   const [previewGateMessage, setPreviewGateMessage] = useState('');
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('dashboard-theme') || 'dark';
@@ -627,8 +641,11 @@ function App() {
                   {activeSidebarOpen && !isMerchantPortal && (
                     <div className="sidebar-backdrop" onClick={handleToggleSidebar} />
                   )}
+                  {isMerchantPortal && merchantSidebarOpen && (
+                    <div className="sidebar-backdrop merchant-sidebar-backdrop" onClick={() => setMerchantSidebarOpen(false)} />
+                  )}
 
-                  <div className={`main-content${sidebarOpen && !isMerchantPortal ? ' main-content-expanded' : ''}`}>
+                  <div className={`main-content${sidebarOpen && !isMerchantPortal ? ' main-content-expanded' : ''}${isMerchantPortal && merchantSidebarOpen ? ' merchant-sidebar-open' : ''}`}>
                   {isImpersonated && (
                     <div className="impersonation-banner">
                       <div className="impersonation-content">

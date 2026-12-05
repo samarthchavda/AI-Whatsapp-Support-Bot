@@ -44,13 +44,9 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
   return (
     <div
       className={`sidebar${isOpen ? ' sidebar-expanded' : ''}`}
-      onMouseEnter={isMerchant ? () => { if (window.matchMedia?.('(hover: hover) and (pointer: fine)').matches !== false) onOpen?.(); } : undefined}
-      onMouseLeave={isMerchant ? () => onClose?.() : undefined}
-      onClick={isMerchant && isOpen ? (event) => { if (event.target === event.currentTarget) onClose?.(); } : undefined}
-      onFocusCapture={isMerchant ? () => onOpen?.() : undefined}
-      onBlurCapture={isMerchant ? (event) => { if (!event.currentTarget.contains(event.relatedTarget)) onClose?.(); } : undefined}
     >
-      {/* Toggle Button — outside inner so it floats on the edge */}
+      {/* Toggle Button — outside inner so it floats on the edge (super admin; merchants toggle with the logo) */}
+      {!isMerchant && (
       <button
         className="sidebar-toggle-btn"
         onClick={onToggle}
@@ -61,11 +57,29 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
       >
         <span className={`toggle-arrow${isOpen ? ' open' : ''}`}>&#8250;</span>
       </button>
+      )}
 
       {/* Inner container clips content overflow during animation */}
-      <div className="sidebar-inner" onMouseLeave={isMerchant ? () => onClose?.() : undefined}>
+      <div className="sidebar-inner">
         <div className="sidebar-header">
-          <div className="sidebar-logo">
+          <div
+            className={`sidebar-logo${isMerchant ? ' sidebar-logo-toggle' : ''}`}
+            {...(isMerchant ? {
+              role: 'button',
+              tabIndex: 0,
+              onClick: onToggle,
+              onKeyDown: (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onToggle?.();
+                }
+              },
+              title: isOpen ? 'Collapse sidebar' : 'Expand sidebar',
+              'aria-label': isOpen ? 'Collapse sidebar' : 'Expand sidebar',
+              'aria-expanded': isOpen,
+              'aria-controls': 'dashboard-sidebar-nav'
+            } : {})}
+          >
             {(() => {
               const isBrandingAllowed = admin && (admin.subscriptionPlan === 'enterprise' || admin.subscriptionPlan === 'custom');
               const customLogo = isBrandingAllowed && admin.customBranding?.logoUrl;
@@ -115,7 +129,10 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
           )}
         </div>
 
-        <nav id="dashboard-sidebar-nav" className="sidebar-nav" aria-label="Dashboard navigation" onClickCapture={isMerchant ? (event) => { if (event.target.closest('a')) onClose?.(); } : undefined}>
+        <nav id="dashboard-sidebar-nav" className="sidebar-nav" aria-label="Dashboard navigation" onClickCapture={isMerchant ? (event) => {
+          // Desktop keeps the merchant sidebar as the user left it; the mobile drawer closes after a page is picked.
+          if (event.target.closest('a') && window.matchMedia?.('(max-width: 768px)').matches) onClose?.();
+        } : undefined}>
           {/* Super Admin Section */}
           {admin && admin.role === 'super_admin' && (
             <div className="nav-section">

@@ -16,7 +16,8 @@ const PLATFORMS = {
 // Each tab reuses the existing page and the same plan check as its own route.
 const TABS = [
   { id: 'connection', label: 'Store connection' },
-  { id: 'orders', label: 'Orders', guard: { pageKey: 'orders', title: 'Orders', requiredFeature: 'Order Tracking' } },
+  // Orders also holds manual / CSV orders, so it opens without a connected store.
+  { id: 'orders', label: 'Orders', worksWithoutStore: true, guard: { pageKey: 'orders', title: 'Orders', requiredFeature: 'Order Tracking' } },
   { id: 'carts', label: 'Abandoned carts', guard: { pageKey: 'abandoned_carts', title: 'Abandoned Carts', requiredFeature: 'Cart Recovery' } },
   { id: 'products', label: 'Products', guard: { pageKey: 'products', title: 'Products Catalog', requiredFeature: 'Catalog Management' } }
 ];
@@ -47,7 +48,18 @@ function StorePage({ platform, admin, onUpdateAdmin }) {
     else if (tab.id === 'carts') content = <AbandonedCarts admin={admin} />;
     else content = <Products admin={admin} />;
 
-    if (integration === null) {
+    if (integration === null && tab.worksWithoutStore) {
+      content = (
+        <>
+          <div className="store-page-note" role="status">
+            <FaPlug aria-hidden="true" />
+            <span>Connect {info.name} to sync orders automatically. You can still add orders by hand or upload a CSV.</span>
+            <button type="button" onClick={() => selectTab('connection')}>Connect {info.name}</button>
+          </div>
+          {content}
+        </>
+      );
+    } else if (integration === null) {
       content = (
         <div className="store-page-connect-first">
           <FaPlug aria-hidden="true" />

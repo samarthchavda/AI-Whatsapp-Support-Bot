@@ -98,7 +98,7 @@ test('merchant pages follow the support, commerce, automation, and setup workflo
   const destinations = [...nav.querySelectorAll('.nav-links a')].map(link => link.getAttribute('href'));
   expect(destinations).toEqual([
     '/dashboard', '/dashboard/live-chat', '/dashboard/escalations',
-    '/dashboard/orders', '/dashboard/abandoned-carts', '/dashboard/products', '/dashboard/leads',
+    '/dashboard/leads',
     '/dashboard/knowledge-base', '/dashboard/templates', '/dashboard/broadcast',
     '/dashboard/analytics', '/dashboard/whatsapp-connect', '/dashboard/shopify',
     '/dashboard/woocommerce', '/dashboard/developer',
@@ -117,12 +117,13 @@ test('connection pages stay visible for merchants without other page entitlement
   expect(screen.queryByRole('link', { name: /API Keys/i })).not.toBeInTheDocument();
 });
 
-test('shared Knowledge Base and Orders pages appear without advanced plan modules', () => {
+test('shared Knowledge Base page appears without advanced plan modules', () => {
   mockCanViewPage.mockImplementation((page) => ['knowledge-base', 'orders'].includes(page));
   render(<MerchantSidebarHarness />);
 
   expect(screen.getByRole('link', { name: /Knowledge Base/i })).toHaveAttribute('href', '/dashboard/knowledge-base');
-  expect(screen.getByRole('link', { name: /Orders/i })).toHaveAttribute('href', '/dashboard/orders');
+  // Orders now live on the store pages, so the sidebar has no separate Orders link
+  expect(screen.queryByRole('link', { name: /^Orders$/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /Analytics/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /Abandoned Carts/i })).not.toBeInTheDocument();
 });
@@ -145,4 +146,13 @@ test('developer tools stay inside the WhatsApp API Connection hub', () => {
   expect(screen.queryByRole('link', { name: /API Keys/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /API Documentation/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /Failed Webhooks/i })).not.toBeInTheDocument();
+});
+
+test('orders, carts and products are not repeated in the sidebar', () => {
+  const { container } = render(<MerchantSidebarHarness plan="scale" />);
+  const hrefs = [...container.querySelectorAll('.nav-links a')].map(link => link.getAttribute('href'));
+  expect(hrefs).not.toContain('/dashboard/orders');
+  expect(hrefs).not.toContain('/dashboard/abandoned-carts');
+  expect(hrefs).not.toContain('/dashboard/products');
+  expect(new Set(hrefs).size).toBe(hrefs.length);
 });

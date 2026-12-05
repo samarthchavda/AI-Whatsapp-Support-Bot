@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { FaHome, FaComments, FaBox, FaExclamationTriangle, FaPlug, FaSignOutAlt, FaUser, FaBrain, FaCommentDots, FaBroadcastTower, FaChartLine, FaCog, FaCrown, FaFileAlt, FaShoppingCart, FaCoins, FaHeartbeat, FaBullhorn, FaBlog, FaWhatsapp, FaShieldAlt, FaToggleOn, FaTimes, FaTags, FaUserTag, FaCode, FaUserPlus, FaShopify, FaWordpress, FaHeadset, FaChevronDown, FaChevronRight, FaLock, FaAddressBook } from 'react-icons/fa';
+import { FaHome, FaComments, FaExclamationTriangle, FaPlug, FaSignOutAlt, FaUser, FaBrain, FaCommentDots, FaBroadcastTower, FaChartLine, FaCog, FaCrown, FaFileAlt, FaCoins, FaHeartbeat, FaBullhorn, FaBlog, FaWhatsapp, FaShieldAlt, FaToggleOn, FaTimes, FaTags, FaUserTag, FaCode, FaUserPlus, FaShopify, FaWordpress, FaHeadset, FaChevronDown, FaChevronRight, FaLock, FaAddressBook } from 'react-icons/fa';
 import { useEffectiveAccess } from '../../context/EffectiveAccessContext';
 
 export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onClose }) {
@@ -429,43 +429,17 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
                 </div>
               )}
 
-              {/* Store operations */}
-              {(isPageAllowed('orders') || isPageAllowed('products') || isPageAllowed('leads') || isPageAllowed('abandoned_carts') || isPageAllowed('abandoned-carts')) && (
+              {/* Orders, abandoned carts and products live inside the Shopify / WooCommerce store pages */}
+              {isPageAllowed('leads') && (
                 <div className="nav-section">
                   {isOpen && <div className="nav-section-title">Commerce</div>}
                   <ul className="nav-links">
-                    {isPageAllowed('orders') && (
-                      <li>
-                        <Link to="/dashboard/orders" className={isActive('/dashboard/orders')} title="Orders">
-                          <FaBox />
-                          <span className="nav-label">Orders</span>
-                        </Link>
-                      </li>
-                    )}
-                    {(isPageAllowed('abandoned_carts') || isPageAllowed('abandoned-carts')) && (
-                      <li>
-                        <Link to="/dashboard/abandoned-carts" className={isActive('/dashboard/abandoned-carts')} title="Abandoned Carts">
-                          <FaShoppingCart />
-                          <span className="nav-label">Abandoned Carts</span>
-                        </Link>
-                      </li>
-                    )}
-                    {isPageAllowed('products') && (
-                      <li>
-                        <Link to="/dashboard/products" className={isActive('/dashboard/products')} title="Products">
-                          <FaTags />
-                          <span className="nav-label">Products</span>
-                        </Link>
-                      </li>
-                    )}
-                    {isPageAllowed('leads') && (
-                      <li>
-                        <Link to="/dashboard/leads" className={isActive('/dashboard/leads')} title="WhatsApp Leads">
-                          <FaUserTag />
-                          <span className="nav-label">Leads</span>
-                        </Link>
-                      </li>
-                    )}
+                    <li>
+                      <Link to="/dashboard/leads" className={isActive('/dashboard/leads')} title="WhatsApp Leads">
+                        <FaUserTag />
+                        <span className="nav-label">Leads</span>
+                      </Link>
+                    </li>
                   </ul>
                 </div>
               )}

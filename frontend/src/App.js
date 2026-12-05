@@ -6,7 +6,6 @@ import io from 'socket.io-client';
 import Dashboard from './pages/merchant/Dashboard/Dashboard';
 import Profile from './pages/merchant/Profile/Profile';
 import Conversations from './pages/merchant/Conversations/Conversations';
-import Orders from './pages/merchant/Orders/Orders';
 import Escalations from './pages/merchant/Escalations/Escalations';
 import WhatsAppConnect from './pages/merchant/WhatsAppConnect/WhatsAppConnect';
 import KnowledgeBase from './pages/merchant/KnowledgeBase/KnowledgeBase';
@@ -15,6 +14,7 @@ import Broadcast from './pages/merchant/Broadcast/Broadcast';
 import Analytics from './pages/merchant/Analytics/Analytics';
 import Integrations from './pages/merchant/Integrations/Integrations';
 import StorePage from './pages/merchant/StorePage/StorePage';
+import StoreTabRedirect from './pages/merchant/StorePage/StoreTabRedirect';
 import DeveloperApi from './pages/merchant/DeveloperApi/DeveloperApi';
 import SuperAdmin from './pages/superAdmin/Dashboard/SuperAdmin';
 import SuperAdminHealth from './pages/superAdmin/SystemHealth/SuperAdminHealth';
@@ -33,9 +33,7 @@ import SuperAdminBudget from './pages/superAdmin/Budget/SuperAdminBudget';
 import SuperAdminSettings from './pages/superAdmin/Settings/SuperAdminSettings';
 import Billing from './pages/merchant/Billing/Billing';
 import Templates from './pages/merchant/Templates/Templates';
-import AbandonedCarts from './pages/merchant/AbandonedCarts/AbandonedCarts';
 import SuperAdminBlog from './pages/superAdmin/Blog/SuperAdminBlog';
-import Products from './pages/merchant/Products/Products';
 import MerchantLeads from './pages/merchant/Leads/MerchantLeads';
 import Contacts from './pages/merchant/Contacts/Contacts';
 import SupportCenter from './pages/merchant/SupportCenter/SupportCenter';
@@ -722,17 +720,15 @@ function App() {
                     <Route 
                       path="/orders" 
                       element={
-                        <ProtectedFeatureRoute pageKey="orders" title="Orders" requiredFeature="Order Tracking">
-                          <Orders admin={admin} />
-                        </ProtectedFeatureRoute>
+                        // Now a tab on the Shopify / WooCommerce store page
+                        <StoreTabRedirect tab="orders" />
                       } 
                     />
                     <Route 
                       path="/products" 
                       element={
-                        <ProtectedFeatureRoute pageKey="products" title="Products Catalog" requiredFeature="Catalog Management">
-                          <Products admin={admin} />
-                        </ProtectedFeatureRoute>
+                        // Now a tab on the Shopify / WooCommerce store page
+                        <StoreTabRedirect tab="products" />
                       } 
                     />
                     <Route 
@@ -793,9 +789,8 @@ function App() {
                     <Route 
                       path="/abandoned-carts" 
                       element={
-                        <ProtectedFeatureRoute pageKey="abandoned_carts" title="Abandoned Carts" requiredFeature="Cart Recovery">
-                          <AbandonedCarts admin={admin} />
-                        </ProtectedFeatureRoute>
+                        // Now a tab on the Shopify / WooCommerce store page
+                        <StoreTabRedirect tab="carts" />
                       } 
                     />
                     <Route path="/billing" element={<Billing />} />

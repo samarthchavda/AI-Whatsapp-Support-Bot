@@ -38,11 +38,20 @@ test('shows the connection tab first with only this platform', () => {
   expect(screen.getByText('connection card for woocommerce')).toBeInTheDocument();
 });
 
-test('asks to connect first when the store is not connected', () => {
+test('orders still open without a store, with a note to connect', () => {
   renderPage();
   fireEvent.click(screen.getByRole('tab', { name: 'Orders' }));
+  expect(screen.getByText('orders list')).toBeInTheDocument();
+  expect(screen.getByText(/You can still add orders by hand or upload a CSV/)).toBeInTheDocument();
+});
+
+test('asks to connect first for carts and products when the store is not connected', () => {
+  renderPage();
+  fireEvent.click(screen.getByRole('tab', { name: 'Abandoned carts' }));
   expect(screen.getByText('Connect your Shopify store first')).toBeInTheDocument();
-  expect(screen.queryByText('orders list')).not.toBeInTheDocument();
+  expect(screen.queryByText('carts list')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Products' }));
+  expect(screen.queryByText('products list')).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Connect Shopify' }));
   expect(screen.getByRole('tab', { name: 'Store connection' })).toHaveAttribute('aria-selected', 'true');

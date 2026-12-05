@@ -304,7 +304,7 @@ function AbandonedCarts({ admin }) {
           <FaShoppingCart className="carts-access-icon" />
           <h2>{connectionStatus === 'checking' ? 'Checking store connection…' : connectionStatus === 'error' ? 'Could not check store connection' : 'Connect Shopify to view abandoned carts'}</h2>
           <p>{connectionStatus === 'error' ? connectionError : connectionStatus === 'checking' ? 'Checking your active Shopify store.' : hasWooCommerce ? 'Your WooCommerce store is connected, but abandoned checkout recovery currently uses Shopify events.' : 'Connect an active Shopify store first. Abandoned checkout records and recovery metrics will appear here after setup.'}</p>
-          {connectionStatus === 'error' ? <button type="button" onClick={retryConnection} className="carts-access-action">Retry</button> : connectionStatus === 'disconnected' ? <Link to="/dashboard/integrations#shopify" className="carts-access-action">Connect Shopify Store</Link> : null}
+          {connectionStatus === 'error' ? <button type="button" onClick={retryConnection} className="carts-access-action">Retry</button> : connectionStatus === 'disconnected' ? <Link to="/dashboard/shopify" className="carts-access-action">Connect Shopify Store</Link> : null}
         </div>
       </div>
     );

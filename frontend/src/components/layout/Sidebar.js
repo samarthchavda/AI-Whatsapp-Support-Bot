@@ -29,8 +29,10 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
     if (path === '/dashboard/developer' && location.pathname.startsWith('/dashboard/developer/')) return 'active';
     return location.pathname === path ? 'active' : '';
   };
+  // Store pages (/dashboard/shopify, /dashboard/woocommerce); old /dashboard/integrations#platform links still highlight.
   const isIntegrationActive = (platform) =>
-    location.pathname === '/dashboard/integrations' && location.hash === `#${platform}` ? 'active' : '';
+    location.pathname === `/dashboard/${platform}` ||
+    (location.pathname === '/dashboard/integrations' && location.hash === `#${platform}`) ? 'active' : '';
 
   const isPageAllowed = (key) => {
     if (!admin || admin.role === 'super_admin') return true;
@@ -527,18 +529,18 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
                     </Link>
                   </li>
                   <li>
-                    <Link to="/dashboard/integrations#shopify" className={isIntegrationActive('shopify')} title="Shopify Integration">
+                    <Link to="/dashboard/shopify" className={isIntegrationActive('shopify')} title="Shopify Store">
                       <FaShopify />
-                      <span className="nav-label">Shopify Integration</span>
+                      <span className="nav-label">Shopify Store</span>
                       {isOpen && isStoreConnectLocked && (
                         <FaLock aria-hidden="true" style={{ marginLeft: 'auto', fontSize: '11px', opacity: 0.72 }} />
                       )}
                     </Link>
                   </li>
                   <li>
-                    <Link to="/dashboard/integrations#woocommerce" className={isIntegrationActive('woocommerce')} title="WooCommerce Integration">
+                    <Link to="/dashboard/woocommerce" className={isIntegrationActive('woocommerce')} title="WooCommerce Store">
                       <FaWordpress />
-                      <span className="nav-label">WooCommerce Integration</span>
+                      <span className="nav-label">WooCommerce Store</span>
                       {isOpen && isStoreConnectLocked && (
                         <FaLock aria-hidden="true" style={{ marginLeft: 'auto', fontSize: '11px', opacity: 0.72 }} />
                       )}

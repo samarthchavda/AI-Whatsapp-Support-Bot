@@ -1,0 +1,134 @@
+/* Shopify / WooCommerce store page: header + tabs, reusing existing pages inside */
+.store-page-header {
+  margin-bottom: 20px;
+}
+
+.store-page-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #3d5a22;
+}
+
+.store-page-header .page-title {
+  margin: 6px 0 4px;
+}
+
+.store-page-header .page-subtitle strong {
+  color: #1d2a13;
+}
+
+.store-page-tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 24px;
+  overflow-x: auto;
+}
+
+.store-page-tab {
+  flex: none;
+  height: 42px;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #475467;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.store-page-tab:hover {
+  color: #1d2a13;
+}
+
+.store-page-tab.active {
+  color: #3d5a22;
+  font-weight: 600;
+  border-bottom-color: #3d5a22;
+}
+
+.store-page-tab:focus-visible {
+  outline: 3px solid rgba(61, 90, 34, .35);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Embedded pages: the store page already shows the title, so drop theirs and the extra padding */
+.store-page-embedded .container,
+.store-page-embedded .merchant-data-page {
+  padding: 0 !important;
+  margin: 0 !important;
+  max-width: none !important;
+  width: 100% !important;
+}
+
+.store-page-embedded .page-header-info,
+.store-page-embedded .page-title,
+.store-page-embedded .page-subtitle {
+  display: none;
+}
+
+.store-page-embedded .page-header {
+  justify-content: flex-end;
+  min-height: 0;
+  margin-bottom: 16px;
+}
+
+.merchant-portal .integrations-page .integrations-grid.integrations-grid-single,
+.integrations-grid.integrations-grid-single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 760px;
+}
+
+.store-page-connect-first {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 56px 24px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  color: #475467;
+}
+
+.store-page-connect-first > svg {
+  font-size: 28px;
+  color: #3d5a22;
+}
+
+.store-page-connect-first h3 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  color: #1d2a13;
+}
+
+.store-page-connect-first p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.store-page-primary {
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #3d5a22;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.store-page-primary:hover {
+  background: #2a3d18;
+}

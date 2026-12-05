@@ -100,8 +100,8 @@ test('merchant pages follow the support, commerce, automation, and setup workflo
     '/dashboard', '/dashboard/live-chat', '/dashboard/escalations',
     '/dashboard/orders', '/dashboard/abandoned-carts', '/dashboard/products', '/dashboard/leads',
     '/dashboard/knowledge-base', '/dashboard/templates', '/dashboard/broadcast',
-    '/dashboard/analytics', '/dashboard/whatsapp-connect', '/dashboard/integrations#shopify',
-    '/dashboard/integrations#woocommerce', '/dashboard/developer',
+    '/dashboard/analytics', '/dashboard/whatsapp-connect', '/dashboard/shopify',
+    '/dashboard/woocommerce', '/dashboard/developer',
     '/dashboard/billing', '/dashboard/profile', '/dashboard/support'
   ]);
 });
@@ -111,8 +111,8 @@ test('connection pages stay visible for merchants without other page entitlement
   render(<MerchantSidebarHarness />);
 
   expect(screen.getByRole('link', { name: /WhatsApp Connection/i })).toHaveAttribute('href', '/dashboard/whatsapp-connect');
-  expect(screen.getByRole('link', { name: /Shopify Integration/i })).toHaveAttribute('href', '/dashboard/integrations#shopify');
-  expect(screen.getByRole('link', { name: /WooCommerce Integration/i })).toHaveAttribute('href', '/dashboard/integrations#woocommerce');
+  expect(screen.getByRole('link', { name: /Shopify Store/i })).toHaveAttribute('href', '/dashboard/shopify');
+  expect(screen.getByRole('link', { name: /WooCommerce Store/i })).toHaveAttribute('href', '/dashboard/woocommerce');
   expect(screen.getByRole('link', { name: /WhatsApp API Connection/i })).toHaveAttribute('href', '/dashboard/developer');
   expect(screen.queryByRole('link', { name: /API Keys/i })).not.toBeInTheDocument();
 });

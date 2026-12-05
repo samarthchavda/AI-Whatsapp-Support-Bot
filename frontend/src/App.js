@@ -14,6 +14,7 @@ import LiveChat from './pages/merchant/LiveChat/LiveChat';
 import Broadcast from './pages/merchant/Broadcast/Broadcast';
 import Analytics from './pages/merchant/Analytics/Analytics';
 import Integrations from './pages/merchant/Integrations/Integrations';
+import StorePage from './pages/merchant/StorePage/StorePage';
 import DeveloperApi from './pages/merchant/DeveloperApi/DeveloperApi';
 import SuperAdmin from './pages/superAdmin/Dashboard/SuperAdmin';
 import SuperAdminHealth from './pages/superAdmin/SystemHealth/SuperAdminHealth';
@@ -132,6 +133,8 @@ const MERCHANT_VISIBLE_PATHS = new Set([
   '/dashboard/analytics',
   '/dashboard/whatsapp-connect',
   '/dashboard/integrations',
+  '/dashboard/shopify',
+  '/dashboard/woocommerce',
   '/dashboard/developer',
   '/dashboard/developer/api-keys',
   '/dashboard/developer/docs',
@@ -767,6 +770,22 @@ function App() {
                           <Integrations admin={admin} />
                         </ProtectedFeatureRoute>
                       } 
+                    />
+                    <Route
+                      path="/shopify"
+                      element={
+                        <ProtectedFeatureRoute pageKey="integrations" title="Shopify Store" requiredFeature="Store Integrations">
+                          <StorePage platform="shopify" admin={admin} onUpdateAdmin={handleUpdateAdmin} />
+                        </ProtectedFeatureRoute>
+                      }
+                    />
+                    <Route
+                      path="/woocommerce"
+                      element={
+                        <ProtectedFeatureRoute pageKey="integrations" title="WooCommerce Store" requiredFeature="Store Integrations">
+                          <StorePage platform="woocommerce" admin={admin} onUpdateAdmin={handleUpdateAdmin} />
+                        </ProtectedFeatureRoute>
+                      }
                     />
                     <Route path="/developer-api" element={<DeveloperApi admin={admin} />} />
                     <Route path="/whatsapp-connect" element={<WhatsAppConnect />} />

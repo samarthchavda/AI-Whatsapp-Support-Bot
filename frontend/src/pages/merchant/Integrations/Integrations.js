@@ -9,7 +9,11 @@ import ShopifyGuide from './shopify/ShopifyGuide';
 import { SHOPIFY_GUIDE_STEPS } from './shopify/guideSteps';
 import { getSyncFeedback, isMountedCommerceWebhookUrl, validateShopifyStoreUrl } from './shopify/integrationUi';
 
-function Integrations({ admin, onUpdateAdmin }) {
+// Optional props (used by the Shopify / WooCommerce store pages):
+//   platform             - show only this platform's card
+//   embedded             - hide the page header (the store page has its own)
+//   onIntegrationsChange - called with the list whenever it is (re)loaded
+function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded = false, onIntegrationsChange }) {
   const navigate = useNavigate();
   const location = useLocation();
   const effectiveAccess = useOptionalEffectiveAccess();
@@ -96,7 +100,9 @@ function Integrations({ admin, onUpdateAdmin }) {
       setLoading(true);
       setListError('');
       const response = await api.get('/integrations');
-      setIntegrations(Array.isArray(response.data?.data) ? response.data.data : []);
+      const list = Array.isArray(response.data?.data) ? response.data.data : [];
+      setIntegrations(list);
+      onIntegrationsChange?.(list);
     } catch (error) {
       console.error('Error fetching integrations:', error);
       setListError('Could not load integrations. Check your connection and retry.');
@@ -254,6 +260,7 @@ function Integrations({ admin, onUpdateAdmin }) {
   };
 
   const visiblePlatforms = platforms.filter(platform => {
+    if (onlyPlatform && platform.id !== onlyPlatform) return false;
     const isConnected = !!getIntegrationForPlatform(platform.id);
     if (isConnected) return true; // Show already connected ones so they can disconnect
     if (platform.id === 'shopify') {
@@ -264,12 +271,12 @@ function Integrations({ admin, onUpdateAdmin }) {
     }
     return true;
   });
-  const requestedPlatform = location.hash.slice(1);
+  const requestedPlatform = onlyPlatform || location.hash.slice(1);
   const requestedPlatformUnavailable = platforms.some(platform => platform.id === requestedPlatform) &&
     !visiblePlatforms.some(platform => platform.id === requestedPlatform);
 
   useEffect(() => {
-    if (!loading && (requestedPlatform === 'shopify' || requestedPlatform === 'woocommerce')) {
+    if (!onlyPlatform && !loading && (requestedPlatform === 'shopify' || requestedPlatform === 'woocommerce')) {
       document.getElementById(`integration-${requestedPlatform}`)?.scrollIntoView({ block: 'start' });
     }
   }, [loading, requestedPlatform]);
@@ -277,13 +284,15 @@ function Integrations({ admin, onUpdateAdmin }) {
   const isProfileComplete = !!(admin?.businessName?.trim() && admin?.businessPhone?.trim() && admin?.supportEmail?.trim());
 
   return (
-    <div className="container merchant-data-page integrations-page">
-      <div className="page-header">
-        <div className="page-header-info">
-          <h1 className="page-title">Integrations</h1>
-          <p className="page-subtitle">Connect and manage your e-commerce platform integrations.</p>
+    <div className={embedded ? 'integrations-page integrations-embedded' : 'container merchant-data-page integrations-page'}>
+      {!embedded && (
+        <div className="page-header">
+          <div className="page-header-info">
+            <h1 className="page-title">Integrations</h1>
+            <p className="page-subtitle">Connect and manage your e-commerce platform integrations.</p>
+          </div>
         </div>
-      </div>
+      )}
 
       {isStoreConnectLocked && !loading && (
         <TrialFeatureLockBanner
@@ -345,7 +354,7 @@ function Integrations({ admin, onUpdateAdmin }) {
           <p>E-commerce integrations are disabled for your account by the Super Admin. Please contact support.</p>
         </div>
       ) : (
-        <div className="integrations-grid">
+        <div className={`integrations-grid${onlyPlatform ? ' integrations-grid-single' : ''}`}>
           {visiblePlatforms.map((platform) => {
             const integration = getIntegrationForPlatform(platform.id);
             const isConnected = !!integration;

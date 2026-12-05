@@ -234,7 +234,7 @@ const Products = () => {
           <p className="empty-description">
             {connections.woocommerce ? 'Your WooCommerce store is connected, but this product catalog currently syncs from Shopify.' : 'Connect an active Shopify store first. Then sync its products into your AI Knowledge Base and view them here.'}
           </p>
-          <Link to="/dashboard/integrations#shopify" className="connect-shopify-action-btn">
+          <Link to="/dashboard/shopify" className="connect-shopify-action-btn">
             <FaPlug /> Connect Shopify Store
           </Link>
         </div>

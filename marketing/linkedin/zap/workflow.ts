@@ -78,7 +78,7 @@ const workflow = defineDurable({
           actionKey: "get_completion",
           inputs: {
             authentication_id: "0",
-            model_id: "advanced/auto",
+            model_id: "standard/auto", // advanced/premium need a verified email on Zapier trials
             includeWorkflowData: false,
             instructions: PROMPT,
             inputFields: {

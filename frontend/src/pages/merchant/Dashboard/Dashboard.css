@@ -81,7 +81,7 @@
 .merchant-dashboard-inline-error { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border: 1px solid #e9c7bf; border-radius: 10px; color: #9b2c1f; font-size: 12px; }
 .merchant-dashboard-inline-error button { border: 0; border-radius: 8px; padding: 7px 12px; color: white; background: var(--brand); cursor: pointer; }
 .merchant-dashboard-order-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
-.merchant-dashboard-order-grid > div { padding: 16px; border-radius: 12px; background: #f5f8ef; border: 1px solid #e1e9d3; }
+.merchant-dashboard-order-grid > div { padding: 16px; border-radius: 12px; background: #f7f8f5; border: 1px solid #e5e7eb; }
 .merchant-dashboard-order-grid strong, .merchant-dashboard-order-grid span { display: block; }
 .merchant-dashboard-order-grid strong { color: var(--text-primary); font-size: 26px; line-height: 1.2; }
 .merchant-dashboard-order-grid span { color: var(--text-secondary); font-size: 12px; margin-top: 4px; }

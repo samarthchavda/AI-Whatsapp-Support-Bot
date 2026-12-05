@@ -1,7 +1,7 @@
 /* Shared client-portal styling for the WhatsApp API hub and its tools. */
 .dev-container {
   --dev-ink: #1d2a13;
-  --dev-muted: #556447;
+  --dev-muted: #667085;
   --dev-green: #3d5a22;
   --dev-line: #dce8d0;
   --dev-pale: #e6f1d8;
@@ -32,7 +32,7 @@
   border: 1px solid var(--dev-line);
   border-radius: 22px;
   background: linear-gradient(120deg, #f5f9ef, #e9f3dc);
-  box-shadow: 0 12px 32px rgba(42, 61, 24, .045);
+  box-shadow: 0 12px 32px rgba(16, 24, 40, .045);
 }
 .dev-container .dev-header-content { gap: 14px; }
 .dev-container .dev-badge {
@@ -67,13 +67,13 @@
   border: 1px solid var(--dev-line);
   border-radius: 18px;
   background: rgba(255, 255, 255, .93);
-  box-shadow: 0 10px 28px rgba(42, 61, 24, .045);
+  box-shadow: 0 10px 28px rgba(16, 24, 40, .045);
 }
 .dev-container .stat-card-saas { min-width: 0; padding: 20px; }
 .dev-container .stat-card-saas:hover,
 .dev-container .dev-nav-card:hover {
   border-color: #adc993;
-  box-shadow: 0 14px 32px rgba(42, 61, 24, .09);
+  box-shadow: 0 14px 32px rgba(16, 24, 40, .09);
 }
 .dev-container .stat-icon-wrapper { background: #e9f3de; color: var(--dev-green); }
 .dev-container .stat-icon-wrapper.green { background: #e1f0df; color: #2e7040; }

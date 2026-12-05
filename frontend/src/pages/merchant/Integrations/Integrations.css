@@ -288,7 +288,7 @@
 .integrations-page .modal-close {
   background: none;
   border: none;
-  color: var(--text-secondary, #556447);
+  color: var(--text-secondary, #667085);
   font-size: 20px;
   cursor: pointer;
   padding: 8px;
@@ -334,14 +334,14 @@
 
 .integrations-page .form-group small {
   display: block;
-  color: var(--text-secondary, #556447);
+  color: var(--text-secondary, #667085);
   font-size: 12px;
   margin-top: 6px;
   line-height: 1.4;
 }
 
 .integrations-page .info-box {
-  background: var(--brand-light, #eef5e4);
+  background: var(--brand-light, #f3f4f1);
   border: 1px solid var(--border-subtle, #dbe4d4);
   border-radius: 10px;
   padding: 16px;

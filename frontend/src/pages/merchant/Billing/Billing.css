@@ -544,9 +544,9 @@
 }
 
 .btn-current {
-  background: var(--brand-light, #EEF5E4);
+  background: var(--brand-light, #f3f4f1);
   color: var(--brand-dark, #2A3D18);
-  border: 1px solid var(--border-subtle, #C8DCB7);
+  border: 1px solid var(--border-subtle, #dfe6d6);
   cursor: default;
 }
 

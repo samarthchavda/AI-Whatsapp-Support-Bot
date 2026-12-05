@@ -3,3 +3,4 @@ local-backend/.env
 local-backend/.local-secrets
 local-backend/uploads/
 local-backend/.wwebjs_auth/
+local-backend/.local-test-merchant

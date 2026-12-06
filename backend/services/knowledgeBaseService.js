@@ -328,6 +328,41 @@ class KnowledgeBaseService {
   }
 
   /**
+   * True when a generated answer says the documents did not cover the question.
+   * Only phrases the grounded prompt itself produces count: a valid answer such as
+   * "COD is not available for international orders" must stay a found answer.
+   */
+  isNotFoundAnswer(answer) {
+    const text = String(answer || '').toLowerCase().replace(/[\u2018\u2019]/g, "'");
+    return [
+      'not in the knowledge base',
+      'not in my knowledge base',
+      "don't have that information",
+      "couldn't find information",
+      "could not find information",
+      'connect you to a human agent'
+    ].some((phrase) => text.includes(phrase));
+  }
+
+  /**
+   * Raw matching document text for a question, used as grounding context by the
+   * FAQ menu replies. Returns '' when nothing in the merchant's documents matches.
+   */
+  async searchRelevantChunks(adminId, queryText, limit = 3) {
+    if (!adminId || !queryText) return '';
+    try {
+      const output = await this.searchChunks(queryText, adminId, limit);
+      const results = Array.isArray(output) ? output : (output?.results || []);
+      const texts = results.map((r) => r.text).filter(Boolean);
+      if (texts.length > 0) return texts.join('\n\n---\n\n');
+    } catch (error) {
+      console.error('KB chunk search failed, trying keyword fallback:', error.message);
+    }
+    const local = await this.queryLocalFallback(queryText, adminId);
+    return local?.foundInKB && local.answer ? local.answer : '';
+  }
+
+  /**
    * Query the knowledge base using Gemini API (with strict RAG vector context support)
    */
   async queryKnowledgeBase(question, contextOrAdminId) {
@@ -403,20 +438,7 @@ Now answer the customer's question accurately using ONLY the Knowledge Base abov
       const answer = result.response.text();
 
       // Check if the answer indicates information not found
-      const notFoundPhrases = [
-        'not in the knowledge base',
-        'not in my knowledge base',
-        "don't have that information",
-        'couldn\'t find information',
-        'not mentioned',
-        'not available',
-        'connect you to a human agent',
-        'human agent'
-      ];
-
-      const foundInKB = !notFoundPhrases.some(phrase => 
-        answer.toLowerCase().includes(phrase.toLowerCase())
-      );
+      const foundInKB = !this.isNotFoundAnswer(answer);
 
       return {
         answer: answer,

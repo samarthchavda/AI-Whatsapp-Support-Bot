@@ -1,10 +1,12 @@
 jest.mock('../models/Chatbot', () => ({ findOne: jest.fn(), updateOne: jest.fn().mockResolvedValue({}) }));
 jest.mock('../models/ChatbotQuestion', () => ({ updateOne: jest.fn().mockResolvedValue({}) }));
-jest.mock('../services/aiService', () => ({ handleOrderStatusQuery: jest.fn(), handleGeneralInquiry: jest.fn() }));
+jest.mock('../services/aiService', () => ({ handleOrderStatusQuery: jest.fn(), handleGeneralInquiry: jest.fn(), ensureRuntimeConfig: jest.fn().mockResolvedValue() }));
+jest.mock('../services/translationService', () => ({ detectAndTranslate: jest.fn().mockResolvedValue({ detectedLanguage: 'English', isLanguageNeutral: true }) }));
 
 const Chatbot = require('../models/Chatbot');
 const ChatbotQuestion = require('../models/ChatbotQuestion');
 const aiService = require('../services/aiService');
+const translationService = require('../services/translationService');
 const engine = require('../services/chatbot/engine');
 const { defaultChatbot } = require('../services/chatbot/rules');
 
@@ -119,4 +121,16 @@ describe('simulate (test mode)', () => {
     aiService.handleGeneralInquiry.mockResolvedValue({ message: "I'm sorry, I couldn't find information about that." });
     expect(await engine.simulate({ chatbot: bot(), admin: growth, message: 'ship to dubai?' })).toMatchObject({ kind: 'handover', label: 'HANDOVER · AI NOT SURE' });
   });
+});
+
+test('test chat loads the AI keys and answers in the customer language', async () => {
+  const growth = { _id: 'a1', subscriptionPlan: 'growth' };
+  const chatbot = { ...defaultChatbot({ storeName: 'Riya', aiAllowed: true }), _id: 'b1', status: 'live' };
+  translationService.detectAndTranslate.mockResolvedValueOnce({ detectedLanguage: 'Gujarati', isLanguageNeutral: false });
+  aiService.handleGeneralInquiry.mockResolvedValueOnce({ message: 'હા, અમારી પાસે છે.' });
+  aiService.ensureRuntimeConfig.mockClear();
+  const reply = await engine.simulate({ chatbot, admin: growth, message: 'mane hiking boots joie che' });
+  expect(aiService.ensureRuntimeConfig).toHaveBeenCalled();
+  expect(aiService.handleGeneralInquiry.mock.calls.at(-1)[5]).toMatchObject({ targetLanguage: 'Gujarati' });
+  expect(reply).toMatchObject({ label: 'AI ANSWER', message: 'હા, અમારી પાસે છે.' });
 });

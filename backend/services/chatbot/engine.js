@@ -204,6 +204,18 @@ async function decideForConversation({ adminDoc, conversation, channelPhoneNumbe
  * WhatsApp, saving chats or counting rule use. `misses` carries the
  * unmatched-in-a-row count between test messages.
  */
+/** Language the AI should reply in, detected the same way as in a real chat. */
+async function replyLanguage(message) {
+  try {
+    const result = await require('../translationService').detectAndTranslate(message, 'English');
+    if (result.requestedLanguage) return result.requestedLanguage;
+    if (!result.isLanguageNeutral && result.detectedLanguage) return result.detectedLanguage;
+  } catch (error) {
+    console.error('Chatbot test language detection failed:', error.message);
+  }
+  return 'English';
+}
+
 async function simulate({ chatbot, admin, message, misses = 0, testPhone = '', customerName = 'Customer' }) {
   const aiAllowed = aiAllowedFor(admin);
   const result = decide({ chatbot, message, customerName, admin, misses, aiAllowed });
@@ -230,8 +242,11 @@ async function simulate({ chatbot, admin, message, misses = 0, testPhone = '', c
     return { ...reply, message: order.message };
   }
 
-  // AI answer from the merchant's knowledge
-  const ai = await aiService.handleGeneralInquiry(message, customerName, [], admin._id, null, { chatbot });
+  // AI answer from the merchant's knowledge. Same setup as a real chat:
+  // load the AI keys from settings and reply in the customer's language.
+  if (typeof aiService.ensureRuntimeConfig === 'function') await aiService.ensureRuntimeConfig();
+  const targetLanguage = await replyLanguage(message);
+  const ai = await aiService.handleGeneralInquiry(message, customerName, [], admin._id, null, { chatbot, targetLanguage });
   const answerFound = !require('../knowledgeBaseService').isNotFoundAnswer(ai.message);
   const after = afterAiAnswer({ chatbot, answerFound, misses });
   if (after.handover) {

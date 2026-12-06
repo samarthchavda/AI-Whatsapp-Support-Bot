@@ -14,7 +14,7 @@ const STANDARD_ECOMMERCE_TEMPLATES = [
     category: 'UTILITY',
     language: 'en_US',
     mappedEvent: 'order_confirmation',
-    headerText: 'Order Confirmed! 🎉',
+    headerText: 'Order Confirmed',
     bodyText: 'Hello {{1}}, thank you for your order! Your order ID is {{2}} and we are preparing it. We will notify you once it ships.',
     variableSamples: ['John Doe', '#1001'],
     footerText: 'Thank you for shopping with us.'
@@ -24,7 +24,7 @@ const STANDARD_ECOMMERCE_TEMPLATES = [
     category: 'UTILITY',
     language: 'en_US',
     mappedEvent: 'order_shipped',
-    headerText: 'Your Order has Shipped! 🚚',
+    headerText: 'Your Order has Shipped',
     bodyText: 'Hi {{1}}, good news! Your order {{2}} has been shipped via {{3}}. Tracking number: {{4}}.',
     variableSamples: ['John Doe', '#1001', 'BlueDart', 'TRK12345678'],
     footerText: 'Need help? Contact support.'
@@ -34,7 +34,7 @@ const STANDARD_ECOMMERCE_TEMPLATES = [
     category: 'UTILITY',
     language: 'en_US',
     mappedEvent: 'order_delivered',
-    headerText: 'Order Delivered! 🎁',
+    headerText: 'Order Delivered',
     bodyText: 'Hi {{1}}, your order {{2}} has been delivered. We hope you love your products!',
     variableSamples: ['John Doe', '#1001'],
     footerText: 'Thank you for shopping with us.'
@@ -44,7 +44,7 @@ const STANDARD_ECOMMERCE_TEMPLATES = [
     category: 'MARKETING',
     language: 'en_US',
     mappedEvent: 'abandoned_cart',
-    headerText: 'Items Left in Your Cart! 🛒',
+    headerText: 'Items Left in Your Cart',
     bodyText: 'Hi {{1}}, you left items in your cart. You can review your cart here: {{2}} when you are ready.',
     variableSamples: ['John Doe', 'https://example.com/checkout'],
     footerText: 'Reply if you need help.'
@@ -54,7 +54,7 @@ const STANDARD_ECOMMERCE_TEMPLATES = [
     category: 'UTILITY',
     language: 'en_US',
     mappedEvent: 'order_cancelled',
-    headerText: 'Order Cancelled ⚠️',
+    headerText: 'Order Cancelled',
     bodyText: 'Hi {{1}}, your order {{2}} has been cancelled. Please contact support if you have questions.',
     variableSamples: ['John Doe', '#1001'],
     footerText: 'Kwickbot Customer Support'
@@ -262,14 +262,17 @@ async function provisionEcommerceTemplatesImpl(adminId, options = {}) {
           console.warn(`⚠️ [EcommerceTemplateService] Notice submitting "${tplDef.name}" to Meta:`, errMsg);
           lastMetaError = String(errMsg).slice(0, 500);
 
-          // A duplicate/error response does not establish the template's Meta
+          // A duplicate response does not establish the template's Meta
           // status. Only a successful Meta listing may mark it APPROVED.
-          if (metaErr.metaCode === 100 || errMsg.toLowerCase().includes('already exists') || errMsg.toLowerCase().includes('duplicate')) {
+          // Meta uses code 100 for every invalid parameter, so match the text.
+          const fullMsg = `${metaErr.message || ''} ${metaErr.metaDetails || ''}`.toLowerCase();
+          if (fullMsg.includes('already exists') || fullMsg.includes('duplicate')) {
             metaTemplateId = `meta_existing_${tplDef.name}_${Date.now()}`;
           } else {
-            // Keep a local placeholder so merchant can see it
+            // Meta refused the template: show it as rejected with the reason
+            // instead of a PENDING row that never gets approved.
             metaTemplateId = `meta_err_${Date.now()}`;
-            templateStatus = 'PENDING';
+            templateStatus = 'REJECTED';
           }
         }
 

@@ -181,6 +181,35 @@ describe('E-commerce Template Provisioning & Protection Service', () => {
       }
     });
 
+    test('marks templates REJECTED when Meta refuses them for another reason', async () => {
+      Integration.exists.mockResolvedValue({ _id: 'store-123' });
+      Admin.findById.mockResolvedValue({
+        _id: '507f1f77bcf86cd799439011', whatsappConnected: true,
+        whatsappAccessToken: 'token', whatsappBusinessAccountId: 'waba_1', whatsappPhoneNumberId: 'phone_1'
+      });
+      Template.findOne.mockResolvedValue(null);
+      whatsappCloudAPI.createTemplate.mockRejectedValue(Object.assign(new Error('Invalid parameter'), {
+        metaCode: 100,
+        metaDetails: "The message header can't have any new lines, formatting characters, emojis or asterisks."
+      }));
+      Template.create.mockImplementation(async doc => doc);
+
+      await provisionEcommerceTemplates('507f1f77bcf86cd799439011');
+
+      for (const [doc] of Template.create.mock.calls) {
+        expect(doc.status).toBe('REJECTED');
+        expect(doc.metaTemplateId).toMatch(/^meta_err_/);
+        expect(doc.lastMetaError).toMatch(/header/);
+      }
+    });
+
+    test('standard template headers are plain text Meta accepts', () => {
+      for (const tpl of STANDARD_ECOMMERCE_TEMPLATES) {
+        expect(tpl.headerText).toMatch(/^[A-Za-z0-9 ,.'-]+$/);
+        expect(tpl.headerText.length).toBeLessThanOrEqual(60);
+      }
+    });
+
     test('downgrades old placeholder approvals until Meta confirms them', async () => {
       Integration.exists.mockResolvedValue({ _id: 'store-123' });
       Admin.findById.mockResolvedValue({

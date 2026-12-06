@@ -80,3 +80,19 @@ test('shows a plan restriction when the backend denies automation access', async
   expect(await screen.findByText('Automations are not in your plan')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'View plans' })).toHaveAttribute('href', '/dashboard/billing');
 });
+
+test('changing the trigger keeps template variable slots and swaps sources that no longer apply', () => {
+  const { remapVariables } = require('./automationUi');
+  const catalog = { variableSources: [
+    { key: 'customer_first_name', subjects: ['order', 'cart'] },
+    { key: 'checkout_url', subjects: ['cart'] },
+    { key: 'order_number', subjects: ['order'] }
+  ] };
+  expect(remapVariables([
+    { slot: '1', source: 'customer_first_name', fallback: 'there' },
+    { slot: '2', source: 'checkout_url', fallback: '' }
+  ], catalog, 'order')).toEqual([
+    { slot: '1', source: 'customer_first_name', fallback: 'there' },
+    { slot: '2', source: 'customer_first_name', fallback: '' }
+  ]);
+});

@@ -44,3 +44,13 @@ export function formatWait(minutes = 0) {
   if (minutes % 60 === 0) return `${minutes / 60} hour${minutes === 60 ? '' : 's'} later`;
   return `${minutes} minutes later`;
 }
+
+// Keeps a step's {{n}} slots when the trigger changes; a source that does not
+// exist for the new trigger (e.g. checkout link on an order) is replaced.
+export function remapVariables(variables = [], catalog, subject) {
+  const allowed = (catalog?.variableSources || []).filter(source => source.subjects.includes(subject));
+  const fallbackKey = allowed[0]?.key || 'static_text';
+  return variables.map(variable => (allowed.some(source => source.key === variable.source)
+    ? variable
+    : { ...variable, source: fallbackKey }));
+}

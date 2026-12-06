@@ -46,6 +46,7 @@ const VARIABLE_SOURCES = [
   { key: 'order_items', label: 'Items list', subjects: ['order', 'cart'], sample: 'Cotton Kurta x1' },
   { key: 'order_status', label: 'Order status', subjects: ['order'], sample: 'shipped' },
   { key: 'payment_method', label: 'Payment method', subjects: ['order'], sample: 'COD' },
+  { key: 'carrier', label: 'Courier name', subjects: ['order'], sample: 'Delhivery' },
   { key: 'tracking_number', label: 'Tracking number', subjects: ['order'], sample: 'AWB123456' },
   { key: 'tracking_url', label: 'Tracking link', subjects: ['order'], sample: 'https://track.example.com/AWB123456' },
   { key: 'shipping_city', label: 'Shipping city', subjects: ['order'], sample: 'Ahmedabad' },

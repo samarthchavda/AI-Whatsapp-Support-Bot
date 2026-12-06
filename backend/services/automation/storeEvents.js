@@ -45,7 +45,9 @@ function contextFromPayload(source, payload = {}, trackingInfo = {}) {
   }
   const trackingUrl = trackingInfo.trackingUrl || data.tracking_url || data.trackingUrl;
   if (trackingUrl) context.trackingUrl = trackingUrl;
-  if (trackingInfo.carrier) context.carrier = trackingInfo.carrier;
+  const fulfillments = Array.isArray(data.fulfillments) ? data.fulfillments : [];
+  const carrier = trackingInfo.carrier || fulfillments.map((f) => f?.tracking_company).filter(Boolean).pop() || data.tracking_company;
+  if (carrier) context.carrier = carrier;
   Object.keys(context).forEach((key) => { if (!context[key]) delete context[key]; });
   return context;
 }

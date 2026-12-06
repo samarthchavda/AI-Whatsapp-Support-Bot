@@ -67,6 +67,7 @@ function buildSubjectData(subjectType, doc = {}, context = {}, admin = {}) {
     paymentMethod: clean(ctx.paymentMethod),
     trackingNumber: clean(source.trackingNumber || ctx.trackingNumber),
     trackingUrl: clean(ctx.trackingUrl),
+    carrier: clean(source.carrier || ctx.carrier),
     shippingCity: clean(address.city || ctx.shippingCity),
     shippingState: clean(address.state || ctx.shippingState),
     shippingCountry: clean(address.country || ctx.shippingCountry),
@@ -147,6 +148,7 @@ function variableValue(source, data) {
     case 'payment_method': return data.paymentMethod;
     case 'tracking_number': return data.trackingNumber;
     case 'tracking_url': return data.trackingUrl;
+    case 'carrier': return data.carrier;
     case 'shipping_city': return data.shippingCity;
     case 'checkout_url': return data.checkoutUrl;
     default: return '';

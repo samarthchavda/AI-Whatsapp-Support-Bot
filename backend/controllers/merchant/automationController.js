@@ -144,6 +144,20 @@ exports.createAutomation = async (req, res) => {
   }
 };
 
+/**
+ * Which value goes in each {{n}} of the store's ready-made templates, in the
+ * same order the old fixed messages use (see ecommerceTemplateService).
+ */
+function presetVariableDefaults(mappedEvent, subject) {
+  const name = { source: 'customer_first_name', fallback: 'there' };
+  if (mappedEvent === 'order_shipped') {
+    return [name, { source: 'order_number' }, { source: 'carrier', fallback: 'our courier partner' }, { source: 'tracking_number', fallback: 'N/A' }];
+  }
+  if (subject === 'cart') return [name, { source: 'checkout_url' }, { source: 'order_total' }, { source: 'store_name' }];
+  return [name, { source: 'order_number' }, { source: 'order_total' }, { source: 'store_name' }];
+}
+exports.presetVariableDefaults = presetVariableDefaults;
+
 exports.createFromPreset = async (req, res) => {
   try {
     const preset = PRESET_MAP.get(String(req.body?.presetKey || ''));
@@ -159,13 +173,11 @@ exports.createFromPreset = async (req, res) => {
     const steps = preset.steps.map((step) => {
       const template = mapped.find((t) => t.mappedEvent === step.mappedEvent);
       const count = template ? countBodyVariables(template) : 0;
-      const defaults = subject === 'cart'
-        ? ['customer_first_name', 'checkout_url', 'order_total', 'store_name']
-        : ['customer_first_name', 'order_number', 'order_total', 'store_name'];
+      const defaults = presetVariableDefaults(step.mappedEvent, subject);
       const variables = Array.from({ length: count }, (_, i) => ({
         slot: String(i + 1),
-        source: defaults[i] || 'static_text',
-        fallback: i === 0 ? 'there' : ''
+        source: defaults[i]?.source || 'static_text',
+        fallback: defaults[i]?.fallback || ''
       }));
       return {
         delayMinutes: step.delayMinutes,

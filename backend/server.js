@@ -335,6 +335,7 @@ app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/traffic', trafficRoutes);
 app.use('/api/abandoned-carts', abandonedCartRoutes);
 app.use('/api/automations', require('./routes/automationRoutes'));
+app.use('/api/chatbot', require('./routes/chatbotRoutes'));
 app.use('/api/blog', blogRoutes);
 app.use('/api/merchant-leads', require('./routes/merchantLeadRoutes'));
 app.use('/api/support-tickets', require('./routes/supportTicketRoutes'));

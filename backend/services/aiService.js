@@ -13,6 +13,7 @@ const emailService = require('./emailService');
 const knowledgeBaseService = require('./knowledgeBaseService');
 const subscriptionService = require('./subscriptionService');
 const runtimeConfig = require('./runtimeConfigService');
+const chatbotEngine = require('./chatbot/engine');
 
 class AIService {
   constructor() {
@@ -256,6 +257,17 @@ class AIService {
       ? `\nStore Information:\n${storeContext.join('\n')}\n`
       : '';
 
+    // Chatbot builder: the owner's own business details count as Knowledge Base facts.
+    const aboutSection = storeInfo.about
+      ? `\nBusiness Details (written by the store owner; treat these exactly like Knowledge Base facts):\n${String(storeInfo.about).slice(0, 2000)}\n`
+      : '';
+    const toneLines = {
+      friendly: 'Tone: warm and friendly, like a helpful shop assistant.',
+      professional: 'Tone: polite and professional.',
+      short: 'Tone: short and simple. Answer in one or two sentences.'
+    };
+    const toneSection = storeInfo.tone && toneLines[storeInfo.tone] ? `\n${toneLines[storeInfo.tone]}\n` : '';
+
     const urlHint = storeUrl
       ? ` Visit ${storeUrl} for more details.`
       : '';
@@ -283,7 +295,7 @@ class AIService {
     }
 
     return `You are a professional customer support agent for ${storeName}.${kwickbotSalesRules}
-${storeSection}
+${storeSection}${aboutSection}${toneSection}
 STRICT KNOWLEDGE BASE GROUNDING RULES:
 1. The KNOWLEDGE BASE context provided in the conversation below is your ONLY source of truth for store policies, shipping fees, delivery timelines, return windows, refund rules, payment methods, discounts, and store information.
 2. Use ONLY information contained in the provided Knowledge Base context. Never use general world knowledge, standard e-commerce assumptions, or guesses.
@@ -1030,14 +1042,55 @@ STRICT KNOWLEDGE BASE GROUNDING RULES:
         };
       }
 
+      // Merchant chatbot (keyword rules). With no live chatbot on this number the
+      // result is null and everything below runs exactly as before.
+      let chatbotResult = null;
+      // Only on the WhatsApp Cloud API path, where templates and buttons can be sent.
+      if (adminDoc && !isSwitchOnly && requestContext?.receivingPhoneNumberId) {
+        chatbotResult = await chatbotEngine.decideForConversation({
+          adminDoc,
+          conversation,
+          channelPhoneNumberId: requestContext.receivingPhoneNumberId,
+          message,
+          translation,
+          customerName
+        });
+      }
+      const chatbotDecision = chatbotResult?.decision || null;
+      const chatbotLanguages = (chatbotResult?.chatbot?.languages || []).map((l) => String(l).toLowerCase());
+      if (chatbotDecision?.kind === 'handover') {
+        return this.chatbotHandover({
+          conversation, adminDoc, customerPhone, customerName, message, messageId,
+          detectedLanguage, translation, activeLanguage, chatbotLanguages, decision: chatbotDecision, startTime
+        });
+      }
+      if (chatbotDecision?.kind === 'order_status') {
+        intent = 'order_status';
+      }
+      const chatbotReply = chatbotDecision && ['reply', 'template'].includes(chatbotDecision.kind) ? chatbotDecision : null;
+      const chatbotProductsOff = chatbotResult?.chatbot?.sources?.products === false;
+      let chatbotTemplate = null;
+      if (chatbotReply) {
+        intent = 'other';
+      }
+
       // Process based on intent
-      if (isSwitchOnly) {
+      if (chatbotReply) {
+        if (chatbotReply.kind === 'template') {
+          chatbotTemplate = chatbotReply.template;
+          response = `[Template] ${chatbotReply.template.name}`;
+        } else {
+          response = chatbotReply.message;
+          buttons = chatbotReply.buttons || [];
+        }
+        modelUsed = 'Chatbot';
+      } else if (isSwitchOnly) {
         const baseAck = `Sure ${customerName}! I will continue in ${activeLanguage} from now on. How can I help you today?`;
         response = activeLanguage.toLowerCase() === 'english'
           ? baseAck
           : await translationService.translateText(baseAck, activeLanguage);
         modelUsed = 'LanguageSwitch';
-      } else if (merchantPlan === 'starter' &&
+      } else if ((merchantPlan === 'starter' || chatbotProductsOff) &&
           (currentProductInquiry || intent === 'faq_products' || intent === 'faq_products_all')) {
         response = 'For product details and availability, please contact our store team directly. I can still help with store policies and order status.';
       } else switch (intent) {
@@ -1173,7 +1226,7 @@ STRICT KNOWLEDGE BASE GROUNDING RULES:
                 recentMessages,
                 conversation.admin,
                 null,
-                { targetLanguage: activeLanguage, ragQueryOverride: ragSearchQuery }
+                { targetLanguage: activeLanguage, ragQueryOverride: ragSearchQuery, chatbot: chatbotResult?.chatbot || null }
               );
               response = aiResult.message;
               usedAI = aiResult.usedAI;
@@ -1204,6 +1257,25 @@ STRICT KNOWLEDGE BASE GROUNDING RULES:
           break;
       }
 
+      // Chatbot passed this message to the AI: remember questions it could not
+      // answer and hand over when the merchant asked for that.
+      if (chatbotDecision?.kind === 'ai' && intent === 'general_inquiry' && !escalated && !cacheHit) {
+        const answerFound = !knowledgeBaseService.isNotFoundAnswer(response);
+        if (!answerFound) chatbotEngine.recordUnanswered(chatbotResult.chatbot, message);
+        const after = chatbotEngine.afterAiAnswer({
+          chatbot: chatbotResult.chatbot,
+          answerFound,
+          misses: Number(conversation.chatbotMisses) || 0
+        });
+        conversation.chatbotMisses = after.misses;
+        if (after.handover) {
+          return this.chatbotHandover({
+            conversation, adminDoc, customerPhone, customerName, message, messageId,
+            detectedLanguage, translation, activeLanguage, chatbotLanguages, decision: after.handover, startTime
+          });
+        }
+      }
+
       // Create escalation if needed
       if (escalated) {
         await this.createEscalation({
@@ -1225,7 +1297,8 @@ STRICT KNOWLEDGE BASE GROUNDING RULES:
       }
 
       // Localize deterministic/template/KB-fallback replies into the customer's active language
-      if (!usedAI && !isSwitchOnly && activeLanguage && activeLanguage.toLowerCase() !== 'english' && response) {
+      const chatbotKeepsText = chatbotReply && (chatbotTemplate || !chatbotLanguages.includes(String(activeLanguage).toLowerCase()));
+      if (!usedAI && !isSwitchOnly && !chatbotKeepsText && activeLanguage && activeLanguage.toLowerCase() !== 'english' && response) {
         try {
           response = await translationService.translateText(response, activeLanguage);
         } catch (transErr) {
@@ -1234,13 +1307,15 @@ STRICT KNOWLEDGE BASE GROUNDING RULES:
       }
 
       // Strip emojis from outgoing response to enforce no-emoji policy
-      response = this.stripEmojis(response);
+      if (!chatbotReply) {
+        response = this.stripEmojis(response);
+      }
 
       // Check if Kwickbot branding should be removed
       const isBrandingAllowed = adminDoc && (adminDoc.subscriptionPlan === 'enterprise' || adminDoc.subscriptionPlan === 'custom');
       const removeCredits = isBrandingAllowed && adminDoc.customBranding?.removeCredits === true;
       
-      if (!removeCredits && response && typeof response === 'string' && !response.includes('Powered by Kwickbot AI')) {
+      if (!removeCredits && !chatbotTemplate && response && typeof response === 'string' && !response.includes('Powered by Kwickbot AI')) {
         response = `${response}\n\nPowered by Kwickbot AI`;
       }
 
@@ -1398,7 +1473,7 @@ STRICT KNOWLEDGE BASE GROUNDING RULES:
       const isGreeting = greetingRegex.test(lowerMsg) || lowerMsg.length <= 4;
       const isNewConversation = conversation && conversation.messages && conversation.messages.filter(m => m.role === 'assistant').length === 0;
 
-      if ((isGreeting || isNewConversation) && !escalated && intent === 'general_inquiry' && (!buttons || buttons.length === 0)) {
+      if (!chatbotDecision && (isGreeting || isNewConversation) && !escalated && intent === 'general_inquiry' && (!buttons || buttons.length === 0)) {
         buttons = ['Check Order Status', 'Store FAQs', '🛍️ View Products'];
       }
 
@@ -1413,6 +1488,8 @@ STRICT KNOWLEDGE BASE GROUNDING RULES:
         typingDelayMs,
         buttons: (buttons && buttons.length > 0) ? buttons : undefined,
         listMessage: listMessage || undefined,
+        template: chatbotTemplate || undefined,
+        chatbotLabel: chatbotDecision?.label || undefined,
         botPaused: false,
         aiDraftMode: false
       };
@@ -2206,6 +2283,10 @@ Response format must be ONLY the product name or "NONE". Do not write any other 
       }
     }
 
+    if (options?.chatbot) {
+      storeInfo.about = options.chatbot.about || null;
+      storeInfo.tone = options.chatbot.tone || null;
+    }
     const systemInstruction = this.buildSystemInstruction(customerName, storeInfo, targetLanguage);
     const systemPrompt = systemInstruction;
     const userPrompt = this.buildContextualPrompt({ customerName, message, recentMessages, kbContext, targetLanguage });
@@ -2416,6 +2497,79 @@ Response format must be ONLY the product name or "NONE". Do not write any other 
       responseParts: responsePlan.responseParts,
       typingDelayMs: responsePlan.typingDelayMs,
       cacheable: true
+    };
+  }
+
+  /**
+   * Chatbot hand over: save the customer's message and the handover reply,
+   * pause the bot for this chat and open a Live Chat escalation.
+   * Returned as botPaused so the webhook sends only this one message.
+   */
+  async chatbotHandover({ conversation, adminDoc, customerPhone, customerName, message, messageId, detectedLanguage, translation, activeLanguage, chatbotLanguages = [], decision, startTime }) {
+    let reply = decision.message || 'Connecting you to our team. Someone will reply here shortly.';
+    if (activeLanguage && activeLanguage.toLowerCase() !== 'english' && chatbotLanguages.includes(activeLanguage.toLowerCase())) {
+      try {
+        reply = await require('./translationService').translateText(reply, activeLanguage);
+      } catch (error) {
+        console.error('Failed to translate chatbot handover message:', error.message || error);
+      }
+    }
+    const now = new Date();
+    const reason = decision.reason === 'customer_request' ? 'customer_request' : 'unresolved';
+    conversation.messages = conversation.messages || [];
+    conversation.messages.push({ role: 'user', content: message, timestamp: now, intent: 'agent_handoff', messageId, detectedLanguage, translation });
+    conversation.messages.push({ role: 'assistant', content: reply, timestamp: now, intent: 'agent_handoff' });
+    if (conversation.messages.length > 50) conversation.messages = conversation.messages.slice(-50);
+    conversation.botPaused = true;
+    conversation.escalated = true;
+    conversation.status = 'escalated';
+    conversation.escalationReason = reason;
+    conversation.escalatedAt = now;
+    conversation.chatbotMisses = 0;
+    conversation.updatedAt = now;
+    await conversation.save();
+
+    try {
+      const open = await Escalation.findOne({ conversationId: conversation._id, status: { $in: ['pending', 'in_progress'] } });
+      if (!open) {
+        const escalation = await Escalation.create({
+          conversationId: conversation._id,
+          customerPhone,
+          customerName: customerName || customerPhone,
+          admin: adminDoc?._id || conversation.admin,
+          reason,
+          priority: 'medium',
+          description: `Chatbot handed over (${decision.label || 'HANDOVER'}): "${String(message).slice(0, 300)}"`,
+          status: 'pending'
+        });
+        if (global.io) {
+          global.io.emit('new_escalation', { escalationId: escalation._id, conversationId: conversation._id, customerPhone, customerName, reason });
+        }
+      }
+    } catch (error) {
+      console.error('Chatbot handover escalation failed:', error.message);
+    }
+
+    if (global.io) {
+      global.io.emit('new_message', { customerPhone, role: 'assistant', content: reply, timestamp: now, intent: 'agent_handoff', status: 'escalated' });
+    }
+
+    return {
+      botPaused: true,
+      escalated: true,
+      escalationReason: reason,
+      chatbotLabel: decision.label || 'HANDOVER',
+      message: reply,
+      intent: 'agent_handoff',
+      relatedOrderIds: [],
+      structuredOutput: {
+        intent: 'agent_handoff',
+        escalated: true,
+        escalationReason: reason,
+        metadata: { responseTime: Date.now() - startTime, usedAI: false, modelUsed: 'Chatbot', chatbotLabel: decision.label || 'HANDOVER' }
+      },
+      responseParts: [reply],
+      typingDelayMs: 0
     };
   }
 

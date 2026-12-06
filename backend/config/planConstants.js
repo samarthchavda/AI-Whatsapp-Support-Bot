@@ -39,6 +39,7 @@ const PLAN_DEFINITIONS = {
       developerApi: false,
       liveChat: true,
       knowledgeBase: true,
+      aiChatbot: false, // AI answers in the chatbot builder
       integrations: true,
       prioritySupport: false
     }
@@ -74,6 +75,7 @@ const PLAN_DEFINITIONS = {
       developerApi: true,
       liveChat: true,
       knowledgeBase: true,
+      aiChatbot: true, // AI answers in the chatbot builder
       integrations: true,
       whatsappContactSync: true,
       prioritySupport: true
@@ -110,6 +112,7 @@ const PLAN_DEFINITIONS = {
       developerApi: true,
       liveChat: true,
       knowledgeBase: true,
+      aiChatbot: true, // AI answers in the chatbot builder
       integrations: true,
       prioritySupport: true
     }
@@ -141,6 +144,7 @@ const PLAN_DEFINITIONS = {
       developerApi: true,
       liveChat: true,
       knowledgeBase: true,
+      aiChatbot: true, // AI answers in the chatbot builder
       integrations: true,
       prioritySupport: true
     }
@@ -172,6 +176,7 @@ const PLAN_DEFINITIONS = {
       developerApi: false,
       liveChat: true,
       knowledgeBase: true,
+      aiChatbot: true, // AI answers in the chatbot builder
       integrations: true,
       prioritySupport: false
     }
@@ -203,6 +208,7 @@ const PLAN_DEFINITIONS = {
       developerApi: false,
       liveChat: true,
       knowledgeBase: true,
+      aiChatbot: true, // AI answers in the chatbot builder
       integrations: true,
       prioritySupport: true
     }

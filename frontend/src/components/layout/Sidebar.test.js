@@ -77,14 +77,14 @@ test('desktop sidebar stays open after picking a page; mobile drawer closes', ()
   setMobile(false);
   const desktop = render(<MerchantSidebarHarness />);
   fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
-  fireEvent.click(screen.getByRole('link', { name: /Chat/i }));
+  fireEvent.click(screen.getByRole('link', { name: /^Chat$/i }));
   expect(desktop.container.querySelector('.sidebar')).toHaveClass('sidebar-expanded');
   desktop.unmount();
 
   setMobile(true);
   const mobile = render(<MerchantSidebarHarness />);
   fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
-  fireEvent.click(screen.getByRole('link', { name: /Chat/i }));
+  fireEvent.click(screen.getByRole('link', { name: /^Chat$/i }));
   expect(mobile.container.querySelector('.sidebar')).not.toHaveClass('sidebar-expanded');
 });
 
@@ -99,7 +99,7 @@ test('merchant pages follow the support, commerce, automation, and setup workflo
   expect(destinations).toEqual([
     '/dashboard', '/dashboard/live-chat',
     '/dashboard/leads',
-    '/dashboard/automations', '/dashboard/knowledge-base', '/dashboard/templates', '/dashboard/broadcast',
+    '/dashboard/automations', '/dashboard/chatbot', '/dashboard/knowledge-base', '/dashboard/templates', '/dashboard/broadcast',
     '/dashboard/analytics', '/dashboard/whatsapp-connect', '/dashboard/shopify',
     '/dashboard/woocommerce', '/dashboard/developer',
     '/dashboard/billing', '/dashboard/profile', '/dashboard/support'

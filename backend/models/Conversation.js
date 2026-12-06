@@ -81,6 +81,11 @@ const conversationSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // Chatbot: unmatched messages in a row (for "customer seems stuck" handover)
+  chatbotMisses: {
+    type: Number,
+    default: 0
+  },
   suggestedReply: {
     type: String,
     default: null

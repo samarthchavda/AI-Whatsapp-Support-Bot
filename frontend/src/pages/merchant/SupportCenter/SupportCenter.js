@@ -287,6 +287,14 @@ export default function SupportCenter({ admin }) {
               >
                 AI Agent Handbook (PDF)
               </a>
+              <a
+                href="/guide/Kwickbot_AI_Chatbot_Guide.pdf"
+                target="_blank"
+                rel="noreferrer"
+                className="doc-pill-btn"
+              >
+                AI Chatbot Guide (PDF)
+              </a>
             </div>
           </div>
         </div>

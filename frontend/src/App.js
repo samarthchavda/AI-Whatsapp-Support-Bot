@@ -33,6 +33,7 @@ import SuperAdminSettings from './pages/superAdmin/Settings/SuperAdminSettings';
 import Billing from './pages/merchant/Billing/Billing';
 import Templates from './pages/merchant/Templates/Templates';
 import Automations from './pages/merchant/Automations/Automations';
+import Chatbot from './pages/merchant/Chatbot/Chatbot';
 import SuperAdminBlog from './pages/superAdmin/Blog/SuperAdminBlog';
 import MerchantLeads from './pages/merchant/Leads/MerchantLeads';
 import Contacts from './pages/merchant/Contacts/Contacts';
@@ -125,6 +126,8 @@ const MERCHANT_VISIBLE_PATHS = new Set([
   '/dashboard/automations/new',
   '/dashboard/broadcast',
   '/dashboard/knowledge-base',
+  '/dashboard/chatbot',
+  '/dashboard/chatbot/new',
   '/dashboard/orders',
   '/dashboard/products',
   '/dashboard/abandoned-carts',
@@ -321,7 +324,8 @@ function MerchantPageGate({ admin, children }) {
   const { pathname } = useLocation();
   const normalizedPath = pathname.replace(/\/$/, '') || '/dashboard';
   const automationDetail = /^\/dashboard\/automations\/[a-f0-9]{24}(?:\/report)?$/i.test(normalizedPath);
-  if (admin?.role !== 'super_admin' && !MERCHANT_VISIBLE_PATHS.has(normalizedPath) && !automationDetail) {
+  const chatbotDetail = /^\/dashboard\/chatbot\/[a-f0-9]{24}(?:\/edit)?$/i.test(normalizedPath);
+  if (admin?.role !== 'super_admin' && !MERCHANT_VISIBLE_PATHS.has(normalizedPath) && !automationDetail && !chatbotDetail) {
     return <Navigate to="/dashboard" replace />;
   }
   return children;
@@ -790,6 +794,17 @@ function App() {
                     <Route path="/automations/new" element={<Automations view="editor" admin={admin} />} />
                     <Route path="/automations/:id" element={<Automations view="editor" admin={admin} />} />
                     <Route path="/automations/:id/report" element={<Automations view="report" admin={admin} />} />
+                    {[['/chatbot', 'home'], ['/chatbot/new', 'builder'], ['/chatbot/:id', 'overview'], ['/chatbot/:id/edit', 'builder']].map(([path, view]) => (
+                      <Route
+                        key={path}
+                        path={path}
+                        element={
+                          <ProtectedFeatureRoute pageKey="knowledge-base" title="AI Chatbot" requiredFeature="AI Chatbot">
+                            <Chatbot view={view} admin={admin} />
+                          </ProtectedFeatureRoute>
+                        }
+                      />
+                    ))}
                     <Route 
                       path="/abandoned-carts" 
                       element={

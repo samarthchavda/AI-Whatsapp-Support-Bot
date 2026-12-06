@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { FaHome, FaComments, FaPlug, FaSignOutAlt, FaUser, FaBrain, FaCommentDots, FaBroadcastTower, FaChartLine, FaCog, FaCrown, FaFileAlt, FaCoins, FaHeartbeat, FaBullhorn, FaBlog, FaWhatsapp, FaShieldAlt, FaToggleOn, FaTimes, FaTags, FaUserTag, FaCode, FaUserPlus, FaShopify, FaWordpress, FaHeadset, FaChevronDown, FaChevronRight, FaLock, FaAddressBook, FaMagic } from 'react-icons/fa';
+import { FaHome, FaComments, FaPlug, FaSignOutAlt, FaUser, FaBrain, FaCommentDots, FaBroadcastTower, FaChartLine, FaCog, FaCrown, FaFileAlt, FaCoins, FaHeartbeat, FaBullhorn, FaBlog, FaWhatsapp, FaShieldAlt, FaToggleOn, FaTimes, FaTags, FaUserTag, FaCode, FaUserPlus, FaShopify, FaWordpress, FaHeadset, FaChevronDown, FaChevronRight, FaLock, FaAddressBook, FaMagic, FaRobot } from 'react-icons/fa';
 import { useEffectiveAccess } from '../../context/EffectiveAccessContext';
 
 export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onClose }) {
@@ -28,6 +28,7 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
   const isActive = (path) => {
     if (path === '/dashboard/developer' && location.pathname.startsWith('/dashboard/developer/')) return 'active';
     if (path === '/dashboard/automations' && location.pathname.startsWith('/dashboard/automations/')) return 'active';
+    if (path === '/dashboard/chatbot' && location.pathname.startsWith('/dashboard/chatbot/')) return 'active';
     return location.pathname === path ? 'active' : '';
   };
   // Store pages (/dashboard/shopify, /dashboard/woocommerce); old /dashboard/integrations#platform links still highlight.
@@ -448,6 +449,14 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
                         <span className="nav-label">Workflows</span>
                       </Link>
                     </li>
+                    {(isPageAllowed('knowledge_base') || isPageAllowed('knowledge-base')) && (
+                      <li>
+                        <Link to="/dashboard/chatbot" className={isActive('/dashboard/chatbot')} title="AI Chatbot">
+                          <FaRobot />
+                          <span className="nav-label">AI Chatbot</span>
+                        </Link>
+                      </li>
+                    )}
                     {(isPageAllowed('knowledge_base') || isPageAllowed('knowledge-base')) && (
                       <li>
                         <Link to="/dashboard/knowledge-base" className={isActive('/dashboard/knowledge-base')} title="Knowledge Base">

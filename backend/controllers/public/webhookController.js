@@ -622,7 +622,17 @@ async function handleIncomingMessage(message, contactName, matchedAdmin, request
 
     // Send reply (using custom credentials if matched)
     let sendResult;
-    if (aiResponse.listMessage) {
+    if (aiResponse.template?.name) {
+      // Chatbot keyword rule that replies with an approved template
+      console.log(`📄 Sending chatbot template ${aiResponse.template.name} to ${customerPhone}`);
+      sendResult = await whatsappCloudAPI.sendTemplateMessage(
+        customerPhone,
+        aiResponse.template.name,
+        aiResponse.template.language || 'en_US',
+        [],
+        customCredentials
+      );
+    } else if (aiResponse.listMessage) {
       console.log(`📋 Sending interactive list message response to ${customerPhone}`);
       sendResult = await whatsappCloudAPI.sendInteractiveListMessage(
         customerPhone,

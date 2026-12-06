@@ -207,6 +207,9 @@ describe('E-commerce Template Provisioning & Protection Service', () => {
       for (const tpl of STANDARD_ECOMMERCE_TEMPLATES) {
         expect(tpl.headerText).toMatch(/^[A-Za-z0-9 ,.'-]+$/);
         expect(tpl.headerText.length).toBeLessThanOrEqual(60);
+        // Meta refuses a body that starts or ends with a variable.
+        expect(tpl.bodyText).not.toMatch(/^\s*\{\{\d+\}\}/);
+        expect(tpl.bodyText).not.toMatch(/\{\{\d+\}\}[\s.!?]*$/);
       }
     });
 

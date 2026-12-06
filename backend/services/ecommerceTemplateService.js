@@ -25,7 +25,7 @@ const STANDARD_ECOMMERCE_TEMPLATES = [
     language: 'en_US',
     mappedEvent: 'order_shipped',
     headerText: 'Your Order has Shipped',
-    bodyText: 'Hi {{1}}, good news! Your order {{2}} has been shipped via {{3}}. Tracking number: {{4}}.',
+    bodyText: 'Hi {{1}}, good news! Your order {{2}} has been shipped via {{3}}. Tracking number: {{4}}. We will let you know when it is delivered.',
     variableSamples: ['John Doe', '#1001', 'BlueDart', 'TRK12345678'],
     footerText: 'Need help? Contact support.'
   },

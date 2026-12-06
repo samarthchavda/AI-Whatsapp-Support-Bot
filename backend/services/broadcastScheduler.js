@@ -42,6 +42,9 @@ async function checkAbandonedCarts() {
         }
         const storeConnected = connectionCache.get(adminKey);
         if (!storeConnected) continue;
+        // A checkout without a recovery URL cannot be completed from a reminder.
+        // Shopify can omit this field when protected customer data access is missing.
+        if (!candidate.checkoutUrl) continue;
         // A WhatsApp automation already owns this cart: skip the old reminder.
         if (await require('./automation/storeEvents').cartHandledByAutomation(candidate)) continue;
         // Claim the cart first so only one worker / one run ever sends this reminder

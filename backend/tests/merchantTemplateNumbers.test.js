@@ -1,7 +1,9 @@
-jest.mock('../models/Template', () => ({ find: jest.fn() }));
+jest.mock('../models/Template', () => ({ find: jest.fn(), deleteMany: jest.fn(), findOne: jest.fn() }));
+jest.mock('../services/whatsappCloudAPI', () => ({ fetchTemplates: jest.fn() }));
 
 const Template = require('../models/Template');
-const { getTemplateConnections, getTemplates } = require('../controllers/merchant/whatsappController');
+const whatsappCloudAPI = require('../services/whatsappCloudAPI');
+const { getTemplateConnections, getTemplates, syncTemplates } = require('../controllers/merchant/whatsappController');
 
 const admin = {
   _id: 'merchant-1', role: 'admin', whatsappConnected: true,
@@ -53,5 +55,19 @@ describe('templates by connected WhatsApp number', () => {
     await getTemplates({ admin: disconnectedAdmin, query: {} }, res);
     expect(res.json).toHaveBeenCalledWith({ success: true, data: [] });
     expect(Template.find).not.toHaveBeenCalled();
+  });
+
+  test('Meta sync removes false approval from absent e-commerce templates', async () => {
+    const stale = { name: 'order_confirmation', language: 'en_US', status: 'APPROVED', save: jest.fn().mockResolvedValue(true) };
+    whatsappCloudAPI.fetchTemplates.mockResolvedValue([]);
+    Template.deleteMany.mockResolvedValue({ deletedCount: 0 });
+    Template.find.mockResolvedValue([stale]);
+    const res = response();
+
+    await syncTemplates({ admin, body: { phoneNumberId: 'phone-1' } }, res);
+
+    expect(stale.status).toBe('PENDING');
+    expect(stale.save).toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].success).toBe(true);
   });
 });

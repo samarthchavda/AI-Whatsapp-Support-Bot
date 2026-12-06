@@ -18,16 +18,17 @@ class WebhookService {
    * templates live in their WhatsApp account), never from Kwickbot's.
    */
   async getMappedTemplateSender(adminId, mappedEvent) {
-    const template = await Template.findOne({ adminId, mappedEvent, status: 'APPROVED' });
-    if (!template) return { template: null, credentials: null };
     const admin = await Admin.findById(adminId);
     const credentials = getDefaultSendingWhatsappCredentials(admin);
-    let chosen = template;
-    // A store with several numbers: prefer the template from the sending number's account.
-    if (credentials?.businessAccountId && template.businessAccountId && template.businessAccountId !== credentials.businessAccountId) {
-      chosen = await Template.findOne({ adminId, mappedEvent, status: 'APPROVED', businessAccountId: credentials.businessAccountId }) || template;
+    if (!credentials?.businessAccountId) return { template: null, credentials: null };
+    const template = await Template.findOne({
+      adminId, mappedEvent, status: 'APPROVED', businessAccountId: credentials.businessAccountId
+    });
+    // A local placeholder or a template from another WABA is never sendable.
+    if (!template?.metaTemplateId || /^meta_(existing|err|auto)_/.test(template.metaTemplateId)) {
+      return { template: null, credentials };
     }
-    return { template: chosen, credentials };
+    return { template, credentials };
   }
 
   /**
@@ -39,17 +40,18 @@ class WebhookService {
     return {
       externalOrderId: order.id?.toString() || order.order_number?.toString(),
       externalOrderNumber: order.name || order.order_number?.toString() || order.id?.toString(),
-      customerName: order.customer?.first_name && order.customer?.last_name 
-        ? `${order.customer.first_name} ${order.customer.last_name}`.trim()
-        : order.customer?.name || order.billing_address?.name || 'Customer',
+      customerName: order.shipping_address?.name || order.billing_address?.name ||
+        (order.customer?.first_name && order.customer?.last_name
+          ? `${order.customer.first_name} ${order.customer.last_name}`.trim()
+          : order.customer?.name) || 'Customer',
       customerPhone: this.normalizePhone(
-        order.phone ||
-        order.customer?.phone || 
         order.shipping_address?.phone || 
         order.billing_address?.phone ||
+        order.phone ||
+        order.customer?.phone ||
         order.customer?.default_address?.phone
       ),
-      customerEmail: order.customer?.email || order.email,
+      customerEmail: order.email || order.customer?.email,
       totalAmount: parseFloat(order.total_price || order.current_total_price || 0),
       items: (order.line_items || []).map(item => ({
         productId: item.product_id?.toString(),
@@ -531,6 +533,7 @@ class WebhookService {
 
       // Find mapped template for this event
       const { template, credentials } = await this.getMappedTemplateSender(order.admin, eventType);
+      if (!credentials) return { success: false, error: NOT_CONNECTED };
 
       if (template) {
         console.log(`📋 Mapped template found for ${eventType}: ${template.name}`);
@@ -647,6 +650,7 @@ Thank you! 🙏`;
     try {
       // Find mapped template for 'order_confirmation' event
       const { template, credentials } = await this.getMappedTemplateSender(order.admin, 'order_confirmation');
+      if (!credentials) return { success: false, error: NOT_CONNECTED };
 
       if (template) {
         console.log(`📋 Mapped template found for order_confirmation: ${template.name}`);
@@ -751,18 +755,19 @@ Thank you for your order! 🙏`;
     }
 
     // Extract customer info
-    const customerName = data.customer?.first_name && data.customer?.last_name
-      ? `${data.customer.first_name} ${data.customer.last_name}`.trim()
-      : data.customer?.name || data.billing_address?.name || data.shipping_address?.name || 'Customer';
+    const customerName = data.shipping_address?.name || data.billing_address?.name ||
+      (data.customer?.first_name && data.customer?.last_name
+        ? `${data.customer.first_name} ${data.customer.last_name}`.trim()
+        : data.customer?.name) || 'Customer';
 
-    const rawPhone = data.phone || 
-      data.customer?.phone || 
-      data.shipping_address?.phone || 
+    const rawPhone = data.shipping_address?.phone ||
       data.billing_address?.phone ||
+      data.phone ||
+      data.customer?.phone ||
       data.customer?.default_address?.phone;
 
     const customerPhone = this.normalizePhone(rawPhone);
-    const customerEmail = data.customer?.email || data.email;
+    const customerEmail = data.email || data.customer?.email;
 
     // We only want to track checkouts that have a contact phone number, since we need to send recovery messages on WhatsApp.
     if (!customerPhone) {
@@ -779,7 +784,7 @@ Thank you for your order! 🙏`;
     }));
 
     const totalAmount = parseFloat(data.total_price || data.total_line_items_price || 0);
-    const checkoutUrl = data.abandon_checkout_url || null;
+    const checkoutUrl = data.abandoned_checkout_url || data.abandon_checkout_url || null;
 
     // If checkout has completed_at timestamp, it means it's not abandoned (already converted).
     if (data.completed_at) {
@@ -821,7 +826,10 @@ Thank you for your order! 🙏`;
         customerEmail,
         items,
         totalAmount,
-        checkoutUrl,
+        checkoutUrl: checkoutUrl || existingCart?.checkoutUrl || null,
+        // Wait for 30 minutes after the latest checkout activity, not its
+        // first visit. Shopify can send several updates before abandonment.
+        abandonedAt: new Date(),
         status
       },
       { upsert: true, new: true }
@@ -830,7 +838,9 @@ Thank you for your order! 🙏`;
     console.log(`🛒 Shopify checkout ${cartId} saved/updated with status: ${status}`);
 
     // WhatsApp automations (no-op while the automation engine switch is off)
-    if (!existingCart && status === 'abandoned') {
+    // Checkout creation is not proof that a recovery link is available yet.
+    // Start an automation when Shopify first supplies the usable link.
+    if (status === 'abandoned' && /^https:\/\//i.test(cart.checkoutUrl || '') && !existingCart?.checkoutUrl) {
       await require('./automation/storeEvents').emitCartAbandoned({ adminId, cart, source, payload: data });
     }
     return cart;
@@ -841,8 +851,12 @@ Thank you for your order! 🙏`;
    */
   async sendCartRecoveryMessage(cart) {
     try {
+      if (!cart.checkoutUrl || !/^https:\/\//i.test(cart.checkoutUrl)) {
+        return { success: false, error: 'Shopify has not provided a valid checkout recovery link yet.' };
+      }
       // Find mapped template for 'abandoned_cart' event
       const { template, credentials } = await this.getMappedTemplateSender(cart.admin, 'abandoned_cart');
+      if (!credentials) return { success: false, error: NOT_CONNECTED };
 
       if (template) {
         console.log(`📋 Mapped template found for abandoned_cart: ${template.name}`);

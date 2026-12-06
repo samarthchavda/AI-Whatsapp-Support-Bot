@@ -17,6 +17,7 @@ jest.mock('../services/whatsappCloudAPI');
 describe('E-commerce Template Provisioning & Protection Service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    whatsappCloudAPI.fetchTemplates.mockResolvedValue([]);
   });
 
   describe('hasActiveEcommerceStore', () => {
@@ -112,12 +113,15 @@ describe('E-commerce Template Provisioning & Protection Service', () => {
       const firstMetaCall = whatsappCloudAPI.createTemplate.mock.calls[0][0];
       expect(firstMetaCall.category).toBe('UTILITY');
       expect(firstMetaCall.language).toBe('en_US');
+      expect(firstMetaCall.allow_category_change).toBe(true);
+      expect(whatsappCloudAPI.createTemplate.mock.calls.find(([payload]) => payload.name === 'abandoned_cart')[0].category).toBe('MARKETING');
 
       // Verify Template.create saved isEcommerceTemplate = true
       expect(Template.create).toHaveBeenCalledTimes(STANDARD_ECOMMERCE_TEMPLATES.length);
       const firstCreatedTpl = Template.create.mock.calls[0][0];
       expect(firstCreatedTpl.isEcommerceTemplate).toBe(true);
       expect(firstCreatedTpl.mappedEvent).toBe('order_confirmation');
+      expect(firstCreatedTpl.status).toBe('PENDING');
     });
 
     test('Ensures existing templates are tagged as ecommerce templates and properly mapped', async () => {
@@ -131,6 +135,10 @@ describe('E-commerce Template Provisioning & Protection Service', () => {
       });
 
       const updatedDocs = {};
+      whatsappCloudAPI.fetchTemplates.mockResolvedValue(STANDARD_ECOMMERCE_TEMPLATES.map((tpl, index) => ({
+        id: `meta_${index}`, name: tpl.name, language: tpl.language,
+        status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: tpl.bodyText }]
+      })));
       Template.findOne.mockImplementation(({ name }) => {
         const doc = {
           name,
@@ -152,6 +160,100 @@ describe('E-commerce Template Provisioning & Protection Service', () => {
       expect(updatedDocs['order_confirmation'].mappedEvent).toBe('order_confirmation');
       expect(updatedDocs['order_confirmation'].isEcommerceTemplate).toBe(true);
       expect(updatedDocs['order_confirmation'].save).toHaveBeenCalled();
+    });
+
+    test('does not claim Meta approval after a duplicate creation error', async () => {
+      Integration.exists.mockResolvedValue({ _id: 'store-123' });
+      Admin.findById.mockResolvedValue({
+        _id: '507f1f77bcf86cd799439011', whatsappConnected: true,
+        whatsappAccessToken: 'token', whatsappBusinessAccountId: 'waba_1', whatsappPhoneNumberId: 'phone_1'
+      });
+      Template.findOne.mockResolvedValue(null);
+      whatsappCloudAPI.createTemplate.mockRejectedValue(Object.assign(new Error('already exists'), { metaCode: 100 }));
+      Template.create.mockImplementation(async doc => doc);
+
+      await provisionEcommerceTemplates('507f1f77bcf86cd799439011');
+
+      expect(Template.create).toHaveBeenCalledTimes(STANDARD_ECOMMERCE_TEMPLATES.length);
+      for (const [doc] of Template.create.mock.calls) {
+        expect(doc.status).toBe('PENDING');
+        expect(doc.metaTemplateId).toMatch(/^meta_existing_/);
+      }
+    });
+
+    test('downgrades old placeholder approvals until Meta confirms them', async () => {
+      Integration.exists.mockResolvedValue({ _id: 'store-123' });
+      Admin.findById.mockResolvedValue({
+        _id: '507f1f77bcf86cd799439011', whatsappConnected: true,
+        whatsappAccessToken: 'token', whatsappBusinessAccountId: 'waba_1', whatsappPhoneNumberId: 'phone_1'
+      });
+      const existing = {
+        mappedEvent: 'order_confirmation', isEcommerceTemplate: true,
+        metaTemplateId: 'meta_existing_order_confirmation_123', status: 'APPROVED',
+        save: jest.fn().mockResolvedValue(true)
+      };
+      Template.findOne.mockImplementation(({ name }) => Promise.resolve(name === 'order_confirmation' ? existing : null));
+      whatsappCloudAPI.createTemplate.mockResolvedValue({ id: 'meta_new', status: 'PENDING' });
+
+      await provisionEcommerceTemplates('507f1f77bcf86cd799439011');
+
+      expect(existing.status).toBe('PENDING');
+      expect(existing.metaTemplateId).toBe('meta_new');
+      expect(whatsappCloudAPI.createTemplate).toHaveBeenCalledTimes(STANDARD_ECOMMERCE_TEMPLATES.length);
+      expect(existing.save).toHaveBeenCalled();
+    });
+
+    test('uses live Meta status instead of a cached approval', async () => {
+      Integration.exists.mockResolvedValue({ _id: 'store-123' });
+      Admin.findById.mockResolvedValue({ whatsappConnected: true, whatsappAccessToken: 'token', whatsappBusinessAccountId: 'waba_1' });
+      whatsappCloudAPI.fetchTemplates.mockResolvedValue([{
+        id: 'real-meta-id', name: 'order_confirmation', language: 'en_US', status: 'REJECTED',
+        category: 'UTILITY', components: [{ type: 'BODY', text: 'Hello {{1}}, order {{2}}' }]
+      }]);
+      const existing = { status: 'APPROVED', metaTemplateId: 'meta_existing_old', save: jest.fn().mockResolvedValue(true) };
+      Template.findOne.mockImplementation(({ name }) => Promise.resolve(name === 'order_confirmation' ? existing : null));
+      whatsappCloudAPI.createTemplate.mockResolvedValue({ id: 'new-id', status: 'PENDING' });
+
+      await provisionEcommerceTemplates('507f1f77bcf86cd799439011');
+
+      expect(existing.status).toBe('REJECTED');
+      expect(existing.metaTemplateId).toBe('real-meta-id');
+      expect(existing.lastMetaError).toBeNull();
+    });
+
+    test('does not retry a recently submitted template on every page load', async () => {
+      Integration.exists.mockResolvedValue({ _id: 'store-123' });
+      Admin.findById.mockResolvedValue({ whatsappConnected: true, whatsappAccessToken: 'token', whatsappBusinessAccountId: 'waba_1' });
+      Template.findOne.mockResolvedValue({ status: 'PENDING', lastMetaSubmissionAt: new Date(), save: jest.fn() });
+
+      await provisionEcommerceTemplates('507f1f77bcf86cd799439011');
+
+      expect(whatsappCloudAPI.createTemplate).not.toHaveBeenCalled();
+    });
+
+    test('does not guess statuses or submit when Meta listing fails', async () => {
+      Integration.exists.mockResolvedValue({ _id: 'store-123' });
+      Admin.findById.mockResolvedValue({ whatsappConnected: true, whatsappAccessToken: 'token', whatsappBusinessAccountId: 'waba_1' });
+      whatsappCloudAPI.fetchTemplates.mockRejectedValue(new Error('Meta unavailable'));
+
+      const result = await provisionEcommerceTemplates('507f1f77bcf86cd799439011');
+
+      expect(result.reason).toBe('META_TEMPLATE_SYNC_FAILED');
+      expect(whatsappCloudAPI.createTemplate).not.toHaveBeenCalled();
+      expect(Template.create).not.toHaveBeenCalled();
+    });
+
+    test('page read reconciles a stale approval without waiting for five Meta submissions', async () => {
+      Integration.exists.mockResolvedValue({ _id: 'store-123' });
+      Admin.findById.mockResolvedValue({ whatsappConnected: true, whatsappAccessToken: 'token', whatsappBusinessAccountId: 'waba_1' });
+      const existing = { status: 'APPROVED', metaTemplateId: 'meta_existing_old', save: jest.fn().mockResolvedValue(true) };
+      Template.findOne.mockImplementation(({ name }) => Promise.resolve(name === 'order_confirmation' ? existing : null));
+
+      await provisionEcommerceTemplates('507f1f77bcf86cd799439011', { reconcileOnly: true });
+
+      expect(existing.status).toBe('PENDING');
+      expect(whatsappCloudAPI.createTemplate).not.toHaveBeenCalled();
+      expect(Template.create).not.toHaveBeenCalled();
     });
   });
 

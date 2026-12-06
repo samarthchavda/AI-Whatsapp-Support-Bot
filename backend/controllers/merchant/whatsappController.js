@@ -132,23 +132,29 @@ exports.getTemplates = async (req, res) => {
     }
     const credentials = templateConnection(req.admin, req.query.phoneNumberId);
     if (!credentials) return res.status(400).json({ success: false, error: 'Select a connected WhatsApp number.' });
-    let templates = await Template.find(templateScope(req.admin, credentials)).sort({ name: 1 });
-
     // Strict constraint: If the merchant has NOT connected an e-commerce store,
     // do not show e-commerce templates or mapped event templates in the UI.
+    let hasStore = false;
     try {
       const { hasActiveEcommerceStore, provisionEcommerceTemplates } = require('../../services/ecommerceTemplateService');
-      const hasStore = await hasActiveEcommerceStore(req.admin._id || req.admin.id);
-      if (!hasStore && Array.isArray(templates)) {
-        templates = templates.filter(t => !t.isEcommerceTemplate && !t.mappedEvent);
-      } else if (hasStore) {
-        // If merchant has active store and WhatsApp is connected, ensure templates are provisioned in background
-        provisionEcommerceTemplates(req.admin._id || req.admin.id).catch(e => {
-          console.warn('Background e-commerce template check notice:', e.message);
+      hasStore = await hasActiveEcommerceStore(req.admin._id || req.admin.id);
+      if (hasStore && credentials.businessAccountId === (req.admin.whatsappBusinessAccountId || credentials.businessAccountId)) {
+        // Reconcile against Meta before showing approval. A stale local APPROVED
+        // badge must not be presented as a sendable template.
+        const merchantId = req.admin._id || req.admin.id;
+        const result = await provisionEcommerceTemplates(merchantId, { reconcileOnly: true });
+        if (!result.success) console.warn('E-commerce template reconciliation notice:', result.reason || result.error);
+        else provisionEcommerceTemplates(merchantId).catch(error => {
+          console.warn('Background e-commerce template submission notice:', error.message);
         });
       }
     } catch (storeCheckErr) {
       console.warn('Notice checking active store for template visibility:', storeCheckErr.message);
+    }
+
+    let templates = await Template.find(templateScope(req.admin, credentials)).sort({ name: 1 });
+    if (!hasStore && Array.isArray(templates)) {
+      templates = templates.filter(t => !t.isEcommerceTemplate && !t.mappedEvent);
     }
 
     res.json({
@@ -254,7 +260,8 @@ exports.syncTemplates = async (req, res) => {
         localTemplate.businessAccountId = customCredentials.businessAccountId;
         localTemplate.category = tpl.category || localTemplate.category;
         localTemplate.language = tpl.language || localTemplate.language;
-        localTemplate.status = tpl.status || localTemplate.status;
+        localTemplate.status = ['APPROVED', 'PENDING', 'REJECTED', 'PAUSED'].includes(String(tpl.status || '').toUpperCase())
+          ? String(tpl.status).toUpperCase() : 'PAUSED';
         localTemplate.components = components;
         await localTemplate.save();
         syncedTemplates.push(localTemplate);
@@ -267,11 +274,28 @@ exports.syncTemplates = async (req, res) => {
           name: tpl.name,
           category: tpl.category || 'UTILITY',
           language: tpl.language || 'en_US',
-          status: tpl.status || 'APPROVED',
+          status: ['APPROVED', 'PENDING', 'REJECTED', 'PAUSED'].includes(String(tpl.status || '').toUpperCase())
+            ? String(tpl.status).toUpperCase() : 'PAUSED',
           components: components
         });
         await newTemplate.save();
         syncedTemplates.push(newTemplate);
+      }
+    }
+
+    // Cached e-commerce templates can be left marked APPROVED after a failed
+    // create or a WABA change. Do not offer them to automations unless the
+    // selected WABA's complete Meta listing contains that name and language.
+    const liveKeys = new Set(metaTemplates.map(tpl => `${tpl.name}|${tpl.language || 'en_US'}`));
+    const cachedEcommerce = await Template.find({
+      ...templateScope(admin, customCredentials),
+      status: 'APPROVED',
+      $or: [{ isEcommerceTemplate: true }, { mappedEvent: { $ne: null } }]
+    });
+    for (const cached of cachedEcommerce) {
+      if (!liveKeys.has(`${cached.name}|${cached.language || 'en_US'}`)) {
+        cached.status = 'PENDING';
+        await cached.save();
       }
     }
 

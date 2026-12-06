@@ -6,8 +6,7 @@ const whatsappCloudAPI = require('./whatsappCloudAPI');
 
 /**
  * Standard E-Commerce Transactional Templates (Category: UTILITY)
- * Meta AI automatically reviews and approves UTILITY templates rapidly (often in 1-3 minutes)
- * because they contain strict transactional formatting without marketing/promotional text.
+ * These are submitted automatically; only Meta can approve them.
  */
 const STANDARD_ECOMMERCE_TEMPLATES = [
   {
@@ -42,13 +41,13 @@ const STANDARD_ECOMMERCE_TEMPLATES = [
   },
   {
     name: 'abandoned_cart',
-    category: 'UTILITY',
+    category: 'MARKETING',
     language: 'en_US',
     mappedEvent: 'abandoned_cart',
     headerText: 'Items Left in Your Cart! 🛒',
-    bodyText: 'Hi {{1}}, we noticed you left items in your cart. Complete your purchase here: {{2}}',
+    bodyText: 'Hi {{1}}, you left items in your cart. You can review your cart here: {{2}} when you are ready.',
     variableSamples: ['John Doe', 'https://example.com/checkout'],
-    footerText: 'Your items are reserved for a limited time.'
+    footerText: 'Reply if you need help.'
   },
   {
     name: 'order_cancelled',
@@ -61,6 +60,13 @@ const STANDARD_ECOMMERCE_TEMPLATES = [
     footerText: 'Kwickbot Customer Support'
   }
 ];
+
+const RETRY_AFTER_MS = 6 * 60 * 60 * 1000;
+const templateKey = (template) => `${template.name}|${template.language || 'en_US'}`;
+const metaStatus = (status) => {
+  const value = String(status || '').toUpperCase();
+  return ['APPROVED', 'PENDING', 'REJECTED', 'PAUSED'].includes(value) ? value : 'PAUSED';
+};
 
 /**
  * Build Meta-compliant component structures
@@ -122,7 +128,7 @@ async function hasActiveEcommerceStore(adminId) {
  * STRICT RULE: If the merchant has NOT connected an e-commerce store, this function
  * will IMMEDIATELY exit and will NOT submit anything to Meta or create templates!
  */
-async function provisionEcommerceTemplates(adminId, options = {}) {
+async function provisionEcommerceTemplatesImpl(adminId, options = {}) {
   try {
     // 1. STRICT CHECK: Must have active e-commerce store connected
     const storeConnected = await hasActiveEcommerceStore(adminId);
@@ -168,6 +174,16 @@ async function provisionEcommerceTemplates(adminId, options = {}) {
       phoneNumberId
     };
 
+    // A complete WABA listing is the source of truth. If it fails, do not
+    // create placeholders or guess that cached templates were approved.
+    let liveTemplates;
+    try {
+      liveTemplates = await whatsappCloudAPI.fetchTemplates(credentials);
+    } catch (error) {
+      return { success: false, reason: 'META_TEMPLATE_SYNC_FAILED', error: error.message, provisioned: 0 };
+    }
+    const liveByKey = new Map(liveTemplates.map((template) => [templateKey(template), template]));
+
     console.log(`🚀 [EcommerceTemplateService] Provisioning standard templates for Merchant ${admin.email} (WABA: ${businessAccountId})...`);
 
     let provisionedCount = 0;
@@ -185,48 +201,71 @@ async function provisionEcommerceTemplates(adminId, options = {}) {
           language: tplDef.language
         });
 
-        if (existingTpl) {
-          // If already exists, ensure it is marked as e-commerce and mapped to the event
-          let updated = false;
-          if (existingTpl.mappedEvent !== tplDef.mappedEvent) {
-            existingTpl.mappedEvent = tplDef.mappedEvent;
-            updated = true;
-          }
-          if (!existingTpl.isEcommerceTemplate) {
-            existingTpl.isEcommerceTemplate = true;
-            updated = true;
-          }
-          if (updated) {
+        const live = liveByKey.get(templateKey(tplDef));
+        if (live) {
+          const fields = {
+            metaTemplateId: live.id,
+            status: metaStatus(live.status),
+            category: live.category || tplDef.category,
+            components: live.components || components,
+            mappedEvent: tplDef.mappedEvent,
+            isEcommerceTemplate: true,
+            lastMetaError: null
+          };
+          if (existingTpl) {
+            Object.assign(existingTpl, fields);
             await existingTpl.save();
-            mappedCount++;
+          } else {
+            await Template.create({ adminId, businessAccountId, name: tplDef.name, language: tplDef.language, ...fields });
           }
+          mappedCount++;
           continue;
         }
 
-        // Template does not exist locally: submit to Meta Graph API
+        // An old local APPROVED flag is not evidence of a live Meta template.
+        // Avoid repeated submissions while Meta's listing catches up.
+        if (existingTpl) {
+          if (existingTpl.status === 'APPROVED') {
+            existingTpl.status = 'PENDING';
+            await existingTpl.save();
+          }
+        }
+        if (options.reconcileOnly) continue;
+        if (existingTpl) {
+          const lastAttempt = existingTpl.lastMetaSubmissionAt && new Date(existingTpl.lastMetaSubmissionAt).getTime();
+          if (lastAttempt && Date.now() - lastAttempt < RETRY_AFTER_MS) continue;
+        }
+
+        // No matching template in this WABA: submit or retry after cooldown.
         let metaTemplateId = null;
         let templateStatus = 'PENDING';
+        let lastMetaError = null;
+        const lastMetaSubmissionAt = new Date();
 
         try {
           const metaPayload = {
             name: tplDef.name,
             category: tplDef.category,
             language: tplDef.language,
+            allow_category_change: true,
             components
           };
 
           const metaRes = await whatsappCloudAPI.createTemplate(metaPayload, credentials);
           metaTemplateId = metaRes.id || `meta_auto_${Date.now()}`;
-          templateStatus = String(metaRes.status || 'PENDING').toUpperCase();
-          console.log(`✅ [EcommerceTemplateService] Submitted "${tplDef.name}" to Meta (Status: ${templateStatus})`);
+          // The create response can precede propagation to the sending WABA.
+          // Only a later complete GET listing makes it sendable locally.
+          templateStatus = 'PENDING';
+          console.log(`✅ [EcommerceTemplateService] Submitted "${tplDef.name}" to Meta (review: ${metaRes.status || 'PENDING'})`);
         } catch (metaErr) {
           const errMsg = metaErr.metaDetails || metaErr.message || '';
           console.warn(`⚠️ [EcommerceTemplateService] Notice submitting "${tplDef.name}" to Meta:`, errMsg);
+          lastMetaError = String(errMsg).slice(0, 500);
 
-          // If template already exists in Meta WABA (e.g. created previously), generate unique tracking id
+          // A duplicate/error response does not establish the template's Meta
+          // status. Only a successful Meta listing may mark it APPROVED.
           if (metaErr.metaCode === 100 || errMsg.toLowerCase().includes('already exists') || errMsg.toLowerCase().includes('duplicate')) {
             metaTemplateId = `meta_existing_${tplDef.name}_${Date.now()}`;
-            templateStatus = 'APPROVED';
           } else {
             // Keep a local placeholder so merchant can see it
             metaTemplateId = `meta_err_${Date.now()}`;
@@ -234,19 +273,23 @@ async function provisionEcommerceTemplates(adminId, options = {}) {
           }
         }
 
-        // Save in local Template collection with mappedEvent automatically set
-        await Template.create({
-          adminId,
-          businessAccountId,
+        const fields = {
           metaTemplateId,
-          name: tplDef.name,
-          category: tplDef.category,
-          language: tplDef.language,
           status: templateStatus,
-          components,
+          lastMetaSubmissionAt,
+          lastMetaError,
           mappedEvent: tplDef.mappedEvent,
           isEcommerceTemplate: true
-        });
+        };
+        if (existingTpl) {
+          Object.assign(existingTpl, fields);
+          await existingTpl.save();
+        } else {
+          await Template.create({
+            adminId, businessAccountId, name: tplDef.name,
+            category: tplDef.category, language: tplDef.language, components, ...fields
+          });
+        }
 
         provisionedCount++;
         mappedCount++;
@@ -268,6 +311,23 @@ async function provisionEcommerceTemplates(adminId, options = {}) {
       error: error.message,
       provisioned: 0
     };
+  }
+}
+
+// Several dashboard requests can arrive together. Submit each merchant's
+// standard templates once at a time per process; the database unique index
+// remains the backstop when different workers race.
+const submissionsInFlight = new Map();
+async function provisionEcommerceTemplates(adminId, options = {}) {
+  if (options.reconcileOnly) return provisionEcommerceTemplatesImpl(adminId, options);
+  const key = String(adminId);
+  if (submissionsInFlight.has(key)) return submissionsInFlight.get(key);
+  const task = provisionEcommerceTemplatesImpl(adminId, options);
+  submissionsInFlight.set(key, task);
+  try {
+    return await task;
+  } finally {
+    submissionsInFlight.delete(key);
   }
 }
 

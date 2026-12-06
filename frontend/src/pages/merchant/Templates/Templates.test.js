@@ -63,3 +63,18 @@ test('imports Meta templates once when a connected number has no saved templates
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/whatsapp/templates/sync', { phoneNumberId: 'phone-1' }));
   expect(api.post).toHaveBeenCalledTimes(1);
 });
+
+test('shows a Meta submission error instead of claiming the template is under review', async () => {
+  api.get.mockImplementation((url) => {
+    if (url === '/whatsapp/connections') return Promise.resolve({ data: { data: [{ phoneNumberId: 'phone-1', displayPhoneNumber: '+911111111111' }] } });
+    if (url === '/whatsapp/templates') return Promise.resolve({ data: { data: [{
+      _id: 'template-1', name: 'order_confirmation', category: 'UTILITY', language: 'en_US',
+      status: 'PENDING', lastMetaError: 'Meta rejected the submission', components: []
+    }] } });
+    return Promise.resolve({ data: { data: [] } });
+  });
+
+  renderPage();
+
+  expect(await screen.findByText('Submission needs attention')).toHaveAttribute('title', 'Meta rejected the submission');
+});

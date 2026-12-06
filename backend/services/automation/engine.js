@@ -1,17 +1,16 @@
 /**
  * Automation engine: turns store events into scheduled runs, and sends each
- * due step. Nothing here runs unless the global `automationEngineEnabled`
- * switch is on and the merchant's plan allows `whatsappAutomations`.
- *
- * Phase 1 only builds the engine. Order/cart webhooks are not wired to
- * handleEvent yet, so live sending does not change.
+ * due step. The global switch or an explicit test-merchant allowlist enables
+ * the engine; the merchant's plan must also allow `whatsappAutomations`.
  */
+const mongoose = require('mongoose');
 const Automation = require('../../models/Automation');
 const AutomationRun = require('../../models/AutomationRun');
 const AutomationMessage = require('../../models/AutomationMessage');
 const Admin = require('../../models/Admin');
 const Order = require('../../models/Order');
 const AbandonedCart = require('../../models/AbandonedCart');
+const Template = require('../../models/Template');
 const whatsappCloudAPI = require('../whatsappCloudAPI');
 const { isFeatureEnabled } = require('../featureFlagService');
 const { getDefaultSendingWhatsappCredentials } = require('../whatsappConnectionLimit');
@@ -31,6 +30,16 @@ const STALE_LOCK_MS = 10 * 60 * 1000;
 // Events older than this never start automations (protects against store
 // syncs back-filling old orders and messaging customers about them).
 const MAX_EVENT_AGE_MS = 24 * 60 * 60 * 1000;
+
+function testMerchantIds() {
+  return String(process.env.AUTOMATION_TEST_MERCHANT_IDS || '').split(',')
+    .map((id) => id.trim()).filter((id) => mongoose.Types.ObjectId.isValid(id));
+}
+
+async function engineEnabledFor(adminId) {
+  if (await isFeatureEnabled(ENGINE_FLAG)) return true;
+  return Boolean(adminId && testMerchantIds().includes(String(adminId)));
+}
 
 function planAllows(admin) {
   if (!admin) return false;
@@ -56,7 +65,7 @@ const addMinutes = (date, minutes) => new Date(date.getTime() + (Number(minutes)
  * Returns one result per active automation: started / skipped (with reason).
  */
 async function handleEvent(event = {}, { now = new Date() } = {}) {
-  if (!(await isFeatureEnabled(ENGINE_FLAG))) return { started: 0, results: [], reason: 'engine_off' };
+  if (!(await engineEnabledFor(event.adminId))) return { started: 0, results: [], reason: 'engine_off' };
   const trigger = TRIGGER_MAP.get(event.event);
   if (!trigger || !event.adminId) return { started: 0, results: [], reason: 'invalid_event' };
   const occurredAt = event.occurredAt ? new Date(event.occurredAt) : now;
@@ -197,6 +206,18 @@ async function sendStep({ admin, automation, step, stepIndex, phone, data, runId
     return { success: false, reason: 'whatsapp_not_connected' };
   }
 
+  const approvedTemplate = credentials.businessAccountId && await Template.findOne({
+    adminId: admin._id,
+    businessAccountId: credentials.businessAccountId,
+    name: step.templateName,
+    language: step.templateLanguage || 'en_US',
+    status: 'APPROVED'
+  }).lean();
+  if (!approvedTemplate?.metaTemplateId || /^meta_(existing|err|auto)_/.test(approvedTemplate.metaTemplateId)) {
+    await logMessage({ ...base, status: 'skipped', reason: 'template_not_approved_in_sending_waba' });
+    return { success: false, reason: 'template_not_approved_in_sending_waba' };
+  }
+
   const { parameters, missing } = resolveVariables(step.variables, data);
   if (missing.length) {
     const reason = `missing_variables:${missing.join(',')}`;
@@ -281,17 +302,20 @@ async function processRun(run, { now = new Date() } = {}) {
  * rather than retried, so a crash never double-sends.
  */
 async function processDueRuns({ now = new Date(), limit = 50 } = {}) {
-  if (!(await isFeatureEnabled(ENGINE_FLAG))) return { processed: 0, reason: 'engine_off' };
+  const globalEnabled = await isFeatureEnabled(ENGINE_FLAG);
+  const allowedIds = globalEnabled ? [] : testMerchantIds();
+  if (!globalEnabled && !allowedIds.length) return { processed: 0, reason: 'engine_off' };
+  const adminFilter = globalEnabled ? {} : { adminId: { $in: allowedIds } };
 
   await AutomationRun.updateMany(
-    { status: 'processing', lockedAt: { $lt: new Date(now.getTime() - STALE_LOCK_MS) } },
+    { ...adminFilter, status: 'processing', lockedAt: { $lt: new Date(now.getTime() - STALE_LOCK_MS) } },
     { $set: { status: 'failed', stopReason: 'interrupted', nextRunAt: null, lockedAt: null } }
   );
 
   const results = [];
   for (let i = 0; i < limit; i += 1) {
     const run = await AutomationRun.findOneAndUpdate(
-      { status: 'scheduled', nextRunAt: { $lte: now } },
+      { ...adminFilter, status: 'scheduled', nextRunAt: { $lte: now } },
       { $set: { status: 'processing', lockedAt: now } },
       { sort: { nextRunAt: 1 }, new: true }
     ).lean();
@@ -330,6 +354,7 @@ function startAutomationWorker(cron) {
 module.exports = {
   ENGINE_FLAG,
   PLAN_FEATURE,
+  engineEnabledFor,
   planAllows,
   handleEvent,
   stopRunsForCustomer,

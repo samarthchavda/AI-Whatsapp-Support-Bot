@@ -12,7 +12,6 @@
 const mongoose = require('mongoose');
 const AutomationRun = require('../../models/AutomationRun');
 const AutomationMessage = require('../../models/AutomationMessage');
-const { isFeatureEnabled } = require('../featureFlagService');
 const engine = require('./engine');
 const { phoneKey } = require('./rules');
 
@@ -20,7 +19,7 @@ const RECOVERY_WINDOW_DAYS = 7;
 
 // No database (unit tests with other models mocked): behave as if the engine is off.
 const dbReady = () => mongoose.connection.readyState === 1 || Boolean(AutomationRun.findOne?.mock);
-const engineOn = async () => dbReady() && isFeatureEnabled(engine.ENGINE_FLAG);
+const engineOn = async (adminId) => dbReady() && engine.engineEnabledFor(adminId);
 
 const toPlain = (doc) => (doc && typeof doc.toObject === 'function' ? doc.toObject() : doc || {});
 const digits = (value) => String(value || '').replace(/\D/g, '');
@@ -103,7 +102,7 @@ async function emitOrderEvents({ adminId, source = 'custom', order, isUpdate = f
   const handled = new Set();
   try {
     if (!adminId || !order) return handled;
-    if (!(await engineOn())) return handled;
+    if (!(await engineOn(adminId))) return handled;
 
     const plain = toPlain(order);
     const list = events || orderEventsFor({ isUpdate, order: plain, oldStatus, oldPaymentStatus });
@@ -144,7 +143,7 @@ async function emitCartAbandoned({ adminId, cart, source = 'shopify', payload = 
   const handled = new Set();
   try {
     if (!adminId || !cart || cart.status !== 'abandoned') return handled;
-    if (!(await engineOn())) return handled;
+    if (!(await engineOn(adminId))) return handled;
     const plain = toPlain(cart);
     const result = await engine.handleEvent({
       adminId,
@@ -166,7 +165,7 @@ async function emitCartAbandoned({ adminId, cart, source = 'shopify', payload = 
 async function cartHandledByAutomation(cart) {
   try {
     if (!cart?._id) return false;
-    if (!(await engineOn())) return false;
+    if (!(await engineOn(cart.admin))) return false;
     const run = await AutomationRun.findOne({
       'subject.type': 'cart',
       'subject.id': cart._id,

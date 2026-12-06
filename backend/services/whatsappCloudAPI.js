@@ -837,7 +837,8 @@ class WhatsAppCloudAPI {
       const config = {
         headers: {
           'Authorization': `Bearer ${accessToken}`
-        }
+        },
+        timeout: 8000
       };
 
       const templates = [];

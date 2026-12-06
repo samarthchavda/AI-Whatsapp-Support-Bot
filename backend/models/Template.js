@@ -28,8 +28,10 @@ const templateSchema = new mongoose.Schema({
   status: {
     type: String,
     enum: ['APPROVED', 'PENDING', 'REJECTED', 'PAUSED'],
-    default: 'APPROVED'
+    default: 'PENDING'
   },
+  lastMetaSubmissionAt: { type: Date, default: null },
+  lastMetaError: { type: String, default: null },
   components: [{
     type: {
       type: String,

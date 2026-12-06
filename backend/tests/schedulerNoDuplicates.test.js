@@ -50,7 +50,7 @@ describe('scheduled jobs never run twice', () => {
 
   test('an abandoned-cart reminder is sent once even if two runs see the same cart', async () => {
     const scheduler = require('../services/broadcastScheduler');
-    const cart = { _id: 'c1', cartId: 'cart-1', status: 'abandoned' };
+    const cart = { _id: 'c1', cartId: 'cart-1', checkoutUrl: 'https://shop.example/cart-1', status: 'abandoned' };
     mockCart.find.mockResolvedValue([cart]);
     // first run wins the claim, second run finds it already claimed
     mockCart.findOneAndUpdate
@@ -63,7 +63,7 @@ describe('scheduled jobs never run twice', () => {
 
   test('a failed reminder releases the claim so it can be retried', async () => {
     const scheduler = require('../services/broadcastScheduler');
-    mockCart.find.mockResolvedValue([{ _id: 'c2', cartId: 'cart-2', status: 'abandoned' }]);
+    mockCart.find.mockResolvedValue([{ _id: 'c2', cartId: 'cart-2', checkoutUrl: 'https://shop.example/cart-2', status: 'abandoned' }]);
     mockCart.findOneAndUpdate.mockResolvedValueOnce({ _id: 'c2', cartId: 'cart-2', status: 'reminder_sent' });
     mockSendCart.mockResolvedValueOnce({ success: false, error: 'template missing' });
 
@@ -82,6 +82,16 @@ describe('scheduled jobs never run twice', () => {
     await scheduler.checkAbandonedCarts();
 
     expect(mockIntegration.exists).toHaveBeenCalledWith({ adminId: 'merchant-a', platform: 'shopify', isActive: true });
+    expect(mockCart.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(mockSendCart).not.toHaveBeenCalled();
+  });
+
+  test('does not send an unusable reminder when Shopify omits the recovery URL', async () => {
+    const scheduler = require('../services/broadcastScheduler');
+    mockCart.find.mockResolvedValue([{ _id: 'c4', admin: 'merchant-a', cartId: 'cart-4', status: 'abandoned', checkoutUrl: null }]);
+
+    await scheduler.checkAbandonedCarts();
+
     expect(mockCart.findOneAndUpdate).not.toHaveBeenCalled();
     expect(mockSendCart).not.toHaveBeenCalled();
   });

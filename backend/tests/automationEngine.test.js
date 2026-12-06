@@ -6,6 +6,7 @@ jest.mock('../models/AutomationMessage', () => ({ create: jest.fn() }));
 jest.mock('../models/Admin', () => ({ findById: jest.fn() }));
 jest.mock('../models/Order', () => ({ findById: jest.fn() }));
 jest.mock('../models/AbandonedCart', () => ({ findById: jest.fn() }));
+jest.mock('../models/Template', () => ({ findOne: jest.fn() }));
 jest.mock('../services/whatsappCloudAPI', () => ({ sendTemplateMessage: jest.fn() }));
 jest.mock('../services/featureFlagService', () => ({ isFeatureEnabled: jest.fn() }));
 jest.mock('../services/subscriptionService', () => ({
@@ -19,6 +20,7 @@ const AutomationMessage = require('../models/AutomationMessage');
 const Admin = require('../models/Admin');
 const Order = require('../models/Order');
 const AbandonedCart = require('../models/AbandonedCart');
+const Template = require('../models/Template');
 const whatsappCloudAPI = require('../services/whatsappCloudAPI');
 const { isFeatureEnabled } = require('../services/featureFlagService');
 const subscriptionService = require('../services/subscriptionService');
@@ -33,7 +35,8 @@ const admin = {
   businessName: 'Kurta House',
   whatsappConnected: true,
   whatsappAccessToken: 'merchant-token',
-  whatsappPhoneNumberId: 'merchant-phone-id'
+  whatsappPhoneNumberId: 'merchant-phone-id',
+  whatsappBusinessAccountId: 'waba-1'
 };
 
 const automation = (overrides = {}) => ({
@@ -58,6 +61,7 @@ const now = new Date('2026-12-05T06:30:00Z');
 
 beforeEach(() => {
   jest.clearAllMocks();
+  Template.findOne.mockReturnValue(lean({ metaTemplateId: 'real-meta-template' }));
   isFeatureEnabled.mockResolvedValue(true);
   subscriptionService.isFeatureAllowed.mockReturnValue(true);
   Admin.findById.mockReturnValue(lean(admin));
@@ -146,7 +150,7 @@ describe('processRun', () => {
 
     expect(whatsappCloudAPI.sendTemplateMessage).toHaveBeenCalledWith(
       '919876543210', 'cart_1', 'en_US', ['Riya', 'https://shop/checkout/1'],
-      { accessToken: 'merchant-token', phoneNumberId: 'merchant-phone-id', businessAccountId: undefined },
+      { accessToken: 'merchant-token', phoneNumberId: 'merchant-phone-id', businessAccountId: 'waba-1' },
       null
     );
     expect(AutomationMessage.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'sent', waMessageId: 'wamid.1' }));
@@ -163,6 +167,15 @@ describe('processRun', () => {
     expect(whatsappCloudAPI.sendTemplateMessage).not.toHaveBeenCalled();
     expect(result).toEqual({ runId: 'run1', status: 'failed', stopReason: 'whatsapp_not_connected' });
     expect(AutomationMessage.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'skipped', reason: 'whatsapp_not_connected' }));
+  });
+
+  test('never sends a locally approved placeholder template', async () => {
+    Automation.findById.mockReturnValue(lean(automation()));
+    AbandonedCart.findById.mockReturnValue(lean(cart));
+    Template.findOne.mockReturnValue(lean({ metaTemplateId: 'meta_existing_cart_123' }));
+    const result = await engine.processRun(run, { now });
+    expect(whatsappCloudAPI.sendTemplateMessage).not.toHaveBeenCalled();
+    expect(result.stopReason).toBe('template_not_approved_in_sending_waba');
   });
 
   test('stops when the cart is already recovered', async () => {
@@ -229,6 +242,25 @@ describe('processRun', () => {
 });
 
 describe('processDueRuns', () => {
+  test('an explicit test merchant can run while the global switch stays off', async () => {
+    const previous = process.env.AUTOMATION_TEST_MERCHANT_IDS;
+    const merchantId = '507f1f77bcf86cd799439011';
+    try {
+      process.env.AUTOMATION_TEST_MERCHANT_IDS = merchantId;
+      isFeatureEnabled.mockResolvedValue(false);
+      AutomationRun.findOneAndUpdate.mockReturnValue(lean(null));
+      expect(await engine.engineEnabledFor(merchantId)).toBe(true);
+      expect(await engine.engineEnabledFor('507f1f77bcf86cd799439012')).toBe(false);
+      await engine.processDueRuns({ now });
+      expect(AutomationRun.findOneAndUpdate.mock.calls[0][0]).toEqual({
+        adminId: { $in: [merchantId] }, status: 'scheduled', nextRunAt: { $lte: now }
+      });
+    } finally {
+      if (previous === undefined) delete process.env.AUTOMATION_TEST_MERCHANT_IDS;
+      else process.env.AUTOMATION_TEST_MERCHANT_IDS = previous;
+    }
+  });
+
   test('does nothing while the engine switch is off', async () => {
     isFeatureEnabled.mockResolvedValue(false);
     expect((await engine.processDueRuns({ now })).reason).toBe('engine_off');

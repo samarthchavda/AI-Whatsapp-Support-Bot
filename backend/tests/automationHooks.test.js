@@ -12,6 +12,7 @@ jest.mock('../models/Conversation', () => {
 jest.mock('../services/featureFlagService', () => ({ isFeatureEnabled: jest.fn() }));
 jest.mock('../services/automation/engine', () => ({
   ENGINE_FLAG: 'automationEngineEnabled',
+  engineEnabledFor: jest.fn(() => require('../services/featureFlagService').isFeatureEnabled()),
   handleEvent: jest.fn(),
   stopRunsForCustomer: jest.fn()
 }));

@@ -110,6 +110,10 @@ exports.sendManualReminder = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Cart has already been recovered' });
     }
 
+    if (!cart.checkoutUrl || !/^https:\/\//i.test(cart.checkoutUrl)) {
+      return res.status(409).json({ success: false, error: 'Shopify has not provided a checkout recovery link for this cart yet.' });
+    }
+
     console.log(`📱 Triggering manual cart recovery reminder for ${cart.customerPhone}`);
     const result = await webhookService.sendCartRecoveryMessage(cart);
 

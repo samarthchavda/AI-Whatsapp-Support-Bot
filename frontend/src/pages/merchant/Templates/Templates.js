@@ -291,7 +291,7 @@ function Templates({ admin }) {
       ? <mark className="template-variable-highlight" key={`${part}-${index}`}>{part}</mark>
       : part);
 
-  const getStatusBadge = (status) => {
+  const getStatusBadge = (status, metaError = null) => {
     const s = String(status || '').toUpperCase();
     if (s === 'APPROVED') {
       return (
@@ -302,8 +302,8 @@ function Templates({ admin }) {
     }
     if (s === 'PENDING') {
       return (
-        <span className="tmpl-status-badge pending">
-          <span className="tmpl-status-dot" /> Pending Review
+        <span className="tmpl-status-badge pending" title={metaError || undefined}>
+          <span className="tmpl-status-dot" /> {metaError ? 'Submission needs attention' : 'Pending Review'}
         </span>
       );
     }
@@ -590,7 +590,7 @@ function Templates({ admin }) {
                           </select>
                         </td>
                       )}
-                      <td>{getStatusBadge(tpl.status)}</td>
+                      <td>{getStatusBadge(tpl.status, tpl.lastMetaError)}</td>
                       <td className="tmpl-date-cell">
                         {formatTemplateDate(updatedDate)}
                       </td>
@@ -640,7 +640,7 @@ function Templates({ admin }) {
                   </div>
                 </div>
                 <div className="template-list-actions">
-                  {getStatusBadge(tpl.status)}
+                  {getStatusBadge(tpl.status, tpl.lastMetaError)}
                   <button type="button" className="template-action-button preview" onClick={() => setPreviewTemplate(tpl)}>
                     <FaEye /> Preview
                   </button>

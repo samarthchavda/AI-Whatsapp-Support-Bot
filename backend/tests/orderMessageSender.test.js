@@ -104,3 +104,30 @@ test('checkout updates keep the recovery link and postpone a reminder', async ()
   expect(cart.abandonedAt).toBeInstanceOf(Date);
   expect(cart.abandonedAt.getTime()).toBeGreaterThan(oldTime.getTime());
 });
+
+describe('Shopify fulfillment status', () => {
+  test('a fulfilled Shopify order is shipped, not delivered, and keeps its tracking number', () => {
+    const mapped = webhookService.mapShopifyOrder({
+      id: 77,
+      fulfillment_status: 'fulfilled',
+      fulfillments: [{ tracking_number: '1Z999', shipment_status: null }]
+    });
+    expect(mapped.status).toBe('shipped');
+    expect(mapped.trackingNumber).toBe('1Z999');
+  });
+
+  test('a Shopify order is delivered only when a fulfillment says so', () => {
+    const mapped = webhookService.mapShopifyOrder({
+      id: 78,
+      fulfillment_status: 'fulfilled',
+      fulfillments: [{ tracking_number: '1Z999', shipment_status: 'delivered' }]
+    });
+    expect(mapped.status).toBe('delivered');
+  });
+
+  test('a later update does not move a delivered order back to shipped', () => {
+    expect(webhookService.isStatusDowngrade('delivered', 'shipped')).toBe(true);
+    expect(webhookService.isStatusDowngrade('shipped', 'delivered')).toBe(false);
+    expect(webhookService.isStatusDowngrade('delivered', 'cancelled')).toBe(false);
+  });
+});

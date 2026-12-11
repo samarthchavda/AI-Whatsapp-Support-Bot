@@ -140,7 +140,9 @@ class ShopifyOrderSyncService {
     const oldPaymentStatus = order ? order.paymentStatus : null;
 
     if (order) {
-      if (mappedData.status) order.status = mappedData.status;
+      if (mappedData.status && !webhookService.isStatusDowngrade(order.status, mappedData.status)) {
+        order.status = mappedData.status;
+      }
       if (mappedData.paymentStatus) order.paymentStatus = mappedData.paymentStatus;
       if (mappedData.externalOrderNumber) order.externalOrderNumber = mappedData.externalOrderNumber;
       if (mappedData.totalAmount !== undefined && mappedData.totalAmount !== null) order.totalAmount = mappedData.totalAmount;

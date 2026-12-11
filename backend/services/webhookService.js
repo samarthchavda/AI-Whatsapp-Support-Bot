@@ -36,7 +36,16 @@ class WebhookService {
    */
   mapShopifyOrder(shopifyData) {
     const order = shopifyData.order || shopifyData;
-    
+    const fulfillments = Array.isArray(order.fulfillments) ? order.fulfillments : [];
+    const latestFulfillment = fulfillments[fulfillments.length - 1];
+    const trackingNumber = latestFulfillment
+      ? (latestFulfillment.tracking_number || latestFulfillment.tracking_numbers?.[0] || null)
+      : null;
+    const isDelivered = fulfillments.some(f => f.shipment_status === 'delivered');
+    let status = this.mapShopifyOrderStatus(order.fulfillment_status);
+    if (order.cancelled_at) status = 'cancelled';
+    else if (isDelivered) status = 'delivered';
+
     return {
       externalOrderId: order.id?.toString() || order.order_number?.toString(),
       externalOrderNumber: order.name || order.order_number?.toString() || order.id?.toString(),
@@ -67,7 +76,8 @@ class WebhookService {
         country: order.shipping_address.country
       } : undefined,
       paymentStatus: this.mapShopifyPaymentStatus(order.financial_status),
-      status: order.cancelled_at ? 'cancelled' : this.mapShopifyOrderStatus(order.fulfillment_status),
+      status,
+      ...(trackingNumber ? { trackingNumber } : {}),
       notes: order.note,
       orderDate: order.created_at ? new Date(order.created_at) : new Date()
     };
@@ -217,13 +227,23 @@ class WebhookService {
    * Map Shopify order status
    */
   mapShopifyOrderStatus(status) {
+    // "fulfilled" means the items left the store. Delivery is only known from a
+    // fulfillment's shipment_status, which mapShopifyOrder reads separately.
     const statusMap = {
-      'fulfilled': 'delivered',
+      'fulfilled': 'shipped',
       'partial': 'processing',
       'unfulfilled': 'pending',
       null: 'pending'
     };
     return statusMap[status?.toLowerCase()] || 'pending';
+  }
+
+  /**
+   * A later order update must not move a delivered order back to an earlier
+   * stage (Shopify keeps sending fulfillment_status "fulfilled" after delivery).
+   */
+  isStatusDowngrade(currentStatus, nextStatus) {
+    return currentStatus === 'delivered' && ['pending', 'processing', 'shipped'].includes(nextStatus);
   }
 
   /**
@@ -312,7 +332,9 @@ class WebhookService {
       oldPaymentStatus = order.paymentStatus;
 
       // Update existing order details
-      if (mappedData.status) order.status = mappedData.status;
+      if (mappedData.status && !this.isStatusDowngrade(oldStatus, mappedData.status)) {
+        order.status = mappedData.status;
+      }
       if (mappedData.paymentStatus) order.paymentStatus = mappedData.paymentStatus;
       if (mappedData.externalOrderNumber) order.externalOrderNumber = mappedData.externalOrderNumber;
       if (mappedData.totalAmount !== undefined && mappedData.totalAmount !== null) {
@@ -478,10 +500,13 @@ class WebhookService {
     }
 
     const oldStatus = order.status;
+    const oldTrackingNumber = order.trackingNumber || null;
 
     // Update tracking info
     if (trackingInfo.trackingNumber) order.trackingNumber = trackingInfo.trackingNumber;
-    if (trackingInfo.status) order.status = trackingInfo.status;
+    if (trackingInfo.status && !this.isStatusDowngrade(oldStatus, trackingInfo.status)) {
+      order.status = trackingInfo.status;
+    }
     if (trackingInfo.estimatedDelivery) order.estimatedDelivery = trackingInfo.estimatedDelivery;
 
     if (trackingInfo.status === 'delivered' && oldStatus !== 'delivered') {
@@ -497,8 +522,12 @@ class WebhookService {
     const automationEvent = order.status === 'delivered' ? 'order_delivered'
       : order.status === 'cancelled' ? 'order_cancelled'
         : order.status === 'shipped' ? 'order_fulfilled' : null;
+    // orders/updated and fulfillments/create both carry the shipment, so only
+    // notify when something new happened: a status change or a new tracking number.
+    const hasNewTracking = Boolean(trackingInfo.trackingNumber) && trackingInfo.trackingNumber !== oldTrackingNumber;
+    const shouldNotify = order.status !== oldStatus || hasNewTracking;
     let automationHandled = new Set();
-    if (automationEvent && (order.status !== oldStatus || trackingInfo.trackingNumber)) {
+    if (automationEvent && shouldNotify) {
       automationHandled = await require('./automation/storeEvents').emitOrderEvents({
         adminId, source, order, isUpdate: true, oldStatus, trackingInfo, events: [automationEvent]
       });
@@ -507,7 +536,7 @@ class WebhookService {
     let whatsappResult = { success: false, error: 'Customer not found' };
     if (automationEvent && automationHandled.has(automationEvent)) {
       whatsappResult = { success: true, error: null, handledByAutomation: true };
-    } else if (customer && (order.status !== oldStatus || trackingInfo.trackingNumber)) {
+    } else if (customer && shouldNotify) {
       whatsappResult = await this.sendTrackingUpdate(order, customer, trackingInfo);
     }
 

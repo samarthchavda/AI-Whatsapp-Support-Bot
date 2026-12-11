@@ -133,7 +133,15 @@ const pricingPlanSchema = new mongoose.Schema({
     customBranding: { type: Boolean, default: false },
     prioritySupport: { type: Boolean, default: false },
     dedicatedSupport: { type: Boolean, default: false },
-    customSla: { type: Boolean, default: false }
+    customSla: { type: Boolean, default: false },
+    // Gates checked by requireFeature / isFeatureAllowed. No default on purpose:
+    // a record that does not set one falls back to config/planConstants.js.
+    whatsappAutomations: { type: Boolean },
+    escalations: { type: Boolean },
+    liveChat: { type: Boolean },
+    aiChatbot: { type: Boolean },
+    integrations: { type: Boolean },
+    orderCancellation: { type: Boolean }
   },
   usageLimits: {
     monthlyConversations: { type: Number, default: 500 },

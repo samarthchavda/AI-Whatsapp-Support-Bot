@@ -29,7 +29,7 @@ import {
 } from 'react-icons/fa';
 import { SiWhatsapp, SiShopify, SiWoocommerce, SiMeta, SiGoogle } from 'react-icons/si';
 import { getGroundedWebsiteAnswer } from './services/websiteKnowledge';
-import { planHighlights, formatINR, sortPlans, isTrialPlan, isContactSales } from './lib/planFeatures';
+import { planHighlights, formatINR, isTrialPlan, isContactSales, publicEcommercePlans, isFeaturedPlan } from './lib/planFeatures';
 import BrandMark from './components/BrandMark';
 import OrderStory from './components/OrderStory';
 
@@ -185,7 +185,7 @@ export default function LandingPage() {
     return () => { cancelled = true; };
   }, []);
 
-  const homePlans = sortPlans((livePlans || []).filter((plan) => plan.category === 'kwickbot_crm' && ['free_trial', 'starter', 'growth'].includes(String(plan.name).toLowerCase())));
+  const homePlans = publicEcommercePlans(livePlans);
 
   const WELCOME_MESSAGE = "Hi! I'm the Kwickbot AI assistant. I can help you understand Kwickbot's features, setup process, integrations, and pricing. What would you like to know?";
 
@@ -469,7 +469,7 @@ export default function LandingPage() {
               ) : homePlans.map((plan) => {
                 const { included, excluded } = planHighlights(plan);
                 const isTrial = isTrialPlan(plan);
-                const featured = Boolean(plan.isPopular) || String(plan.name).toLowerCase() === 'growth';
+                const featured = isFeaturedPlan(plan);
                 const contactSales = isContactSales(plan);
                 const trialDays = Number(plan.trialPolicy?.trialDays || plan.trialDays) || 14;
                 return (

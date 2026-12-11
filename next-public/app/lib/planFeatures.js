@@ -2,6 +2,19 @@
 // Used by the Home page, the Pricing page and the website assistant so every
 // place shows the same, current numbers from Plan Manager.
 
+// The e-commerce plans shown on the website, in order: Free Trial, Growth, Premium.
+export const PUBLIC_ECOMMERCE_PLANS = ['free_trial', 'growth', 'premium'];
+
+/** Plans for the website's pricing sections (live published records, public plans only). */
+export function publicEcommercePlans(plans) {
+  return sortPlans((plans || []).filter((p) => p.category === 'kwickbot_crm' && PUBLIC_ECOMMERCE_PLANS.includes(String(p.name).toLowerCase())));
+}
+
+/** The highlighted card: the plan marked popular in Plan Manager (Premium). */
+export function isFeaturedPlan(plan) {
+  return Boolean(plan && plan.isPopular);
+}
+
 export const CATEGORY_LABELS = {
   kwickbot_crm: 'E-commerce',
   crm_integration: 'Connect your CRM',
@@ -41,14 +54,16 @@ export function isContactSales(plan) {
 // Feature flags shown per category, in display order: [flag, label]
 const FLAG_LINES = {
   kwickbot_crm: [
-    ['whatsappContactSync', 'Automatic WhatsApp Business App contact sync'],
-    ['liveChat', 'Live chat inbox for your team'],
-    ['escalations', 'Automatic escalation to your team'],
-    ['scheduledBroadcasts', 'Scheduled broadcasts'],
-    ['audienceSegmentation', 'Audience segmentation'],
     ['abandonedCartRecovery', 'Automatic abandoned-cart reminders'],
     ['productCatalogSync', 'Product catalog sync'],
     ['productCatalogAi', 'AI answers from your product catalog'],
+    ['humanHandoff', 'Hand over to a human'],
+    ['liveChat', 'Live chat inbox for your team'],
+    ['whatsappContactSync', 'Automatic WhatsApp Business App contact sync'],
+    ['scheduledBroadcasts', 'Scheduled broadcasts'],
+    ['audienceSegmentation', 'Audience segmentation'],
+    ['whatsappAutomations', 'WhatsApp automations (COD confirm, review requests, win-back)'],
+    ['escalations', 'Escalations and leads'],
     ['advancedAnalytics', 'Advanced analytics'],
     ['developerApi', 'Developer API & webhooks'],
     ['customBranding', 'Custom branding'],
@@ -157,6 +172,16 @@ function limitLines(plan) {
 function trialHighlights(plan) {
   const tp = plan.trialPolicy || {};
   const days = Number(tp.trialDays || plan.trialDays) || 14;
+  // Without preview mode the trial uses the Free Trial plan's own features and limits.
+  if (tp.enablePreviewMode === false) {
+    const paid = paidHighlights(plan);
+    const included = [
+      `${days}-day free trial, assigned on signup`,
+      'No credit card or setup fee required',
+      ...paid.included.map((line) => line.replace(' / month', ' during the trial'))
+    ];
+    return { included, excluded: paid.excluded };
+  }
   const maxBroadcasts = Number.isFinite(Number(tp.testBroadcastLimit)) ? Number(tp.testBroadcastLimit) : 2;
   const maxRecipients = Number.isFinite(Number(tp.testRecipientLimit)) ? Number(tp.testRecipientLimit) : 5;
   const aiOn = Boolean(tp.allowAiInTrial);
@@ -183,7 +208,7 @@ function trialHighlights(plan) {
   if (plan.supportLevel) included.push(plan.supportLevel);
 
   const excluded = [];
-  if (!aiOn) excluded.push('AI auto-replies (unlocks on Starter / Growth)');
+  if (!aiOn) excluded.push('AI auto-replies (unlocks on Growth / Premium)');
   if (!storeOn) excluded.push('Shopify & WooCommerce sync (unlocks on paid plan)');
   if (!kbOn) excluded.push('Knowledge base PDF uploads (unlocks on paid plan)');
   excluded.push('Full broadcasts & abandoned-cart recovery');
@@ -195,6 +220,10 @@ function trialHighlights(plan) {
 export function planHighlights(plan) {
   if (!plan) return { included: [], excluded: [] };
   if (isTrialPlan(plan)) return trialHighlights(plan);
+  return paidHighlights(plan);
+}
+
+function paidHighlights(plan) {
   const f = plan.features || {};
   const included = limitLines(plan);
   const excluded = [];
@@ -211,7 +240,12 @@ export function planHighlights(plan) {
   if (!hasBroadcastLine && (f2.broadcasts === false || l.maxBroadcastCampaigns === 0) && !['whatsapp_api', 'enterprise_custom'].includes(plan.category) && !excluded.includes('WhatsApp broadcasts')) {
     excluded.unshift('WhatsApp broadcasts');
   }
-  if (plan.supportLevel) included.push(plan.supportLevel);
+  if (plan.supportLevel) {
+    // "Priority support on WhatsApp" already says priority support: show it once.
+    const generic = included.indexOf('Priority support');
+    if (generic !== -1 && /priority/i.test(plan.supportLevel)) included.splice(generic, 1);
+    included.push(plan.supportLevel);
+  }
   return { included, excluded };
 }
 

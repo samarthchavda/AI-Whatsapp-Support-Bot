@@ -3,11 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { safeJsonStringify } from '../../utils/jsonSanitizer';
-import { planHighlights, yearlySavingPercent, sortPlans, isTrialPlan, isContactSales } from '../lib/planFeatures';
+import { planHighlights, yearlySavingPercent, isTrialPlan, isContactSales, publicEcommercePlans, isFeaturedPlan } from '../lib/planFeatures';
+import PlanComparison from './PlanComparison';
 import { FaCheck, FaTimes, FaChevronDown, FaChevronUp, FaInfoCircle } from 'react-icons/fa';
 
-// Only E-commerce plans are active on public pricing right now; CRM / API / Enterprise will return later.
-const ACTIVE_ECOMMERCE_PLANS = ['free_trial', 'starter', 'growth'];
 
 const faqs = [
   {
@@ -90,10 +89,8 @@ export default function PricingPage() {
     </li>
   );
 
-  // Show active E-commerce offers (Free Trial, Starter, Growth) sorted cleanly.
-  const filteredPlans = sortPlans(
-    plans.filter((p) => p.category === 'kwickbot_crm' && ACTIVE_ECOMMERCE_PLANS.includes(String(p.name).toLowerCase()))
-  );
+  // Public e-commerce plans: Free Trial, Growth and Premium.
+  const filteredPlans = publicEcommercePlans(plans);
 
   const maxYearlySaving = filteredPlans.reduce((max, p) => Math.max(max, yearlySavingPercent(p)), 0);
 
@@ -127,7 +124,7 @@ export default function PricingPage() {
             <div data-reveal="up" className="section-head center">
               <span className="eyebrow">Pricing</span>
               <h1>Simple e-commerce WhatsApp support plans</h1>
-              <p>Start with a free self-signup trial and upgrade to Starter or Growth whenever your store is ready.</p>
+              <p>Start with a 14-day free trial, then pick Growth or Premium when your store is ready.</p>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, marginTop: 32 }}>
@@ -199,7 +196,7 @@ export default function PricingPage() {
                     }
                   }
 
-                  const isPopularCard = plan.isPopular || String(plan.name).toLowerCase() === 'growth';
+                  const isPopularCard = isFeaturedPlan(plan);
 
                   return (
                     <article key={plan._id || plan.name} className={`plan-card ${isPopularCard ? 'featured' : ''}`}>
@@ -258,6 +255,10 @@ export default function PricingPage() {
             </div>
           </div>
         </section>
+
+        {!loading && filteredPlans.length > 0 && (
+          <PlanComparison plans={filteredPlans} billingCycle={billingCycle} />
+        )}
 
         <section className="section">
           <div className="container-narrow">

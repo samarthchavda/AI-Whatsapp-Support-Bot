@@ -5,21 +5,23 @@ const TEST_BROADCAST_LIMIT = 2;
 const TEST_RECIPIENT_LIMIT = 5;
 const TRIAL_POLICY_KEY = 'trial_policy_config';
 
+// Sign-ups start on the Free Trial plan with the store features on
+// (config/standardPlans.js). Super Admin can still change this in Trial Policy.
 const DEFAULT_TRIAL_POLICY = {
   trialDays: 14,
-  defaultPlan: 'starter',
-  enablePreviewMode: true,
+  defaultPlan: 'free_trial',
+  enablePreviewMode: false,
   testBroadcastLimit: TEST_BROADCAST_LIMIT,
   testRecipientLimit: TEST_RECIPIENT_LIMIT,
-  allowAiInTrial: false,
-  allowStoreConnectInTrial: false,
-  allowKnowledgeBaseInTrial: false,
+  allowAiInTrial: true,
+  allowStoreConnectInTrial: true,
+  allowKnowledgeBaseInTrial: true,
   allowAllPagesReadOnly: true,
   bannerTitle: 'Free preview:',
   bannerMessage: 'Connect WhatsApp and send up to {broadcastLimit} test broadcasts. Other pages are view-only until you activate a plan.'
 };
 
-const ALLOWED_TRIAL_PLANS = ['starter', 'growth', 'scale'];
+const ALLOWED_TRIAL_PLANS = ['free_trial', 'starter', 'growth', 'premium', 'scale'];
 const CACHE_TTL_MS = 30 * 1000;
 let cachedPolicy = null;
 let cacheLoadedAt = 0;

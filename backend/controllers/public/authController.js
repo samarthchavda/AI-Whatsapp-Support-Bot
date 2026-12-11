@@ -776,7 +776,7 @@ exports.getPublicPlans = async (req, res) => {
 exports.upgradePlan = async (req, res) => {
   try {
     const { planName, couponCode } = req.body;
-    const allowedPlans = ['starter', 'growth', 'scale'];
+    const allowedPlans = ['free_trial', 'starter', 'growth', 'premium', 'scale'];
     if (!allowedPlans.includes(planName)) {
       return res.status(400).json({ success: false, error: 'Invalid plan selected' });
     }
@@ -1581,7 +1581,7 @@ async function checkDeveloperApiAccess(admin) {
     return {
       allowed: false,
       code: 'PLAN_UPGRADE_REQUIRED',
-      error: 'API keys are not included in your current plan. Upgrade to the Growth Plan in Billing to unlock API access.'
+      error: 'API keys are not included in your current plan. Upgrade to the Premium plan in Billing to unlock API access.'
     };
   }
 

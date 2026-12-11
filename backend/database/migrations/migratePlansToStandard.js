@@ -5,6 +5,7 @@ const path = require('path');
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
 const PricingPlan = require('../../models/PricingPlan');
+const { FREE_TRIAL_PLAN, GROWTH_PLAN, PREMIUM_PLAN } = require('../../config/standardPlans');
 
 const defaultPlans = [
   // 1. Kwickbot CRM (Active & Published)
@@ -29,7 +30,7 @@ const defaultPlans = [
     displayOrder: 1,
     isPopular: false,
     isActive: true,
-    isPublished: true,
+    isPublished: false, // legacy plan, kept for existing accounts
     allowedBillingCycles: ['monthly', 'yearly'],
     permissionProfile: 'starter',
     allowedPages: ['dashboard', 'conversations', 'knowledge-base', 'broadcast', 'integrations', 'profile', 'billing'],
@@ -82,80 +83,10 @@ const defaultPlans = [
     supportLevel: 'Standard Email Support',
     sla: 'Best Effort'
   },
-  {
-    name: 'growth',
-    configurationVersion: 2,
-    slug: 'growth',
-    displayName: 'Growth',
-    shortDescription: 'Unlimited AI support and broadcasts for growing e-commerce stores.',
-    detailedDescription: 'Three WhatsApp numbers, automatic WhatsApp Business App contact sync, two Shopify or WooCommerce stores, abandoned cart recovery, order confirmation templates, analytics and CRM-ready APIs.',
-    category: 'kwickbot_crm',
-    currency: 'INR',
-    monthlyPrice: 2499,
-    yearlyPrice: 24990,
-    setupFee: 0,
-    connectorMaintenanceFee: 0,
-    customPricing: false,
-    contactSales: false,
-    trialEnabled: false,
-    trialDays: 0,
-    badge: 'BEST FIT',
-    displayOrder: 2,
-    isPopular: true,
-    isActive: true,
-    isPublished: true,
-    allowedBillingCycles: ['monthly', 'yearly'],
-    permissionProfile: 'growth',
-    allowedPages: ['dashboard', 'conversations', 'contacts', 'knowledge-base', 'broadcast', 'analytics', 'abandoned_carts', 'abandoned-carts', 'escalations', 'templates', 'integrations', 'orders', 'api-dashboard', 'api-keys', 'api-documentation', 'webhook-configuration', 'api-logs', 'api-usage', 'profile', 'billing'],
-    features: {
-      dashboardAccess: true,
-      conversations: true,
-      internalOrders: true,
-      internalInvoices: false,
-      internalLeads: true,
-      whatsappConnection: true,
-      whatsappContactSync: true,
-      customWebhooks: true,
-      developerApi: true,
-      apiKeys: true,
-      integrationLogs: true,
-      failedEventReplay: false,
-      aiAutomation: true,
-      knowledgeBase: true,
-      broadcasts: true,
-      broadcastingAccess: true,
-      scheduledBroadcasts: true,
-      audienceSegmentation: true,
-      advancedAnalytics: true,
-      abandonedCartRecovery: true,
-      productCatalogSync: true,
-      productCatalogAi: true,
-      humanHandoff: true,
-      customBranding: false,
-      prioritySupport: true,
-      dedicatedSupport: false,
-      customSla: false
-    },
-    usageLimits: {
-      monthlyConversations: -1,
-      monthlyMessages: -1,
-      monthlyApiRequests: 50000,
-      monthlyWebhookDeliveries: 25000,
-      monthlyAutomationExecutions: 10000,
-      maxWhatsAppConnections: 3,
-      maxKbUploads: 3,
-      maxIntegrations: 2,
-      maxBroadcastCampaigns: -1,
-      maxBroadcastMessages: -1,
-      maxActiveAutomations: 5,
-      maxApiKeys: 3,
-      maxTeamMembers: 3,
-      logRetentionDays: 60,
-      geminiTokensPerMonth: -1
-    },
-    supportLevel: 'Priority Email & Chat Support (under 4h)',
-    sla: '4-hour Response SLA'
-  },
+  // Free Trial, Growth and Premium: see config/standardPlans.js
+  FREE_TRIAL_PLAN,
+  GROWTH_PLAN,
+  PREMIUM_PLAN,
   {
     name: 'scale',
     slug: 'scale',

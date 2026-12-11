@@ -58,6 +58,7 @@ import TopBar from './components/layout/TopBar';
 import './App.css';
 import './MerchantTheme.css';
 import './MerchantDataPages.css';
+import { trialTitle } from './utils/planNames';
 
 function ExternalRedirect({ to }) {
   useEffect(() => {
@@ -174,8 +175,7 @@ function PreviewBanner({ admin }) {
       .replace(/\{recipientLimit\}/g, String(policy.testRecipientLimit ?? 5))
       .replace(/\{trialDays\}/g, String(policy.trialDays ?? 14));
   } else {
-    const planLabel = String(admin.subscriptionPlan || 'starter').replace(/^\w/, (c) => c.toUpperCase());
-    title = `${planLabel} Trial:`;
+    title = `${trialTitle(admin.subscriptionPlan)}:`;
     message = expired
       ? 'Your trial period has ended. Choose a paid plan in Billing to keep your workspace active.'
       : 'Your trial workspace is active. Activate a paid plan anytime before the trial ends to avoid interruption.';
@@ -210,7 +210,7 @@ function TrialStatusPopup({ admin }) {
   const daysLeft = admin.subscriptionEndDate
     ? Math.max(0, Math.ceil((new Date(admin.subscriptionEndDate).getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
     : (policy.trialDays ?? 14);
-  const planLabel = String(admin.subscriptionPlan || 'starter').replace(/^\w/, (c) => c.toUpperCase());
+  const trialName = trialTitle(admin.subscriptionPlan); // "Free Trial" or "Growth Trial"
   const endDateStr = admin.subscriptionEndDate
     ? new Date(admin.subscriptionEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
     : 'N/A';
@@ -274,12 +274,12 @@ function TrialStatusPopup({ admin }) {
         </div>
 
         <h3 style={{ margin: '0 0 8px', fontSize: '20px', fontWeight: 700, color: '#1d2a13' }}>
-          {expired ? `Your ${planLabel} trial has ended` : `Welcome to your ${planLabel} Free Trial`}
+          {expired ? `Your ${trialName} has ended` : `Welcome to your ${trialName}`}
         </h3>
         <p style={{ margin: '0 0 14px', fontSize: '13.5px', color: '#3a4a2e', lineHeight: 1.55 }}>
           {isPreviewSandbox
             ? `You are in Free Preview mode (up to ${policy.testBroadcastLimit ?? 2} test broadcasts for ${policy.testRecipientLimit ?? 5} contacts each). Trial ends ${endDateStr}.`
-            : `Your ${planLabel} trial runs until ${endDateStr}. Upgrade or activate your plan anytime in Billing to avoid service interruption.`}
+            : `Your ${trialName} runs until ${endDateStr}. Upgrade or activate your plan anytime in Billing to avoid service interruption.`}
         </p>
 
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>

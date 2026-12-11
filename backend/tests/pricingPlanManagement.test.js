@@ -35,7 +35,7 @@ describe('Dynamic Pricing Plan System & Security Tests', () => {
   });
 
   describe('1. Migration & Existing Plan Preservation', () => {
-    test('Preserves existing Starter, Growth, and Scale plans with correct categories', async () => {
+    test('Keeps Starter, Growth and Scale plans with correct categories', async () => {
       const starter = mongoose.connection.readyState === 1
         ? await PricingPlan.findOne({ name: 'starter' })
         : defaultPlans.find(p => p.name === 'starter');
@@ -51,11 +51,11 @@ describe('Dynamic Pricing Plan System & Security Tests', () => {
       expect(starter).toBeDefined();
       expect(starter.category).toBe('kwickbot_crm');
       expect(starter.monthlyPrice).toBe(1499);
-      expect(starter.isPublished).toBe(true);
+      expect(starter.isActive).not.toBe(false); // legacy: kept for existing accounts, off the pricing page
 
       expect(growth).toBeDefined();
       expect(growth.category).toBe('kwickbot_crm');
-      expect(growth.monthlyPrice).toBe(2499);
+      expect(growth.monthlyPrice).toBe(1499);
       expect(growth.isPublished).toBe(true);
 
       expect(scale).toBeDefined();

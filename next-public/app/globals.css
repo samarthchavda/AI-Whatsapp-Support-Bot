@@ -421,6 +421,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .compare-table tbody tr:last-child td { border-bottom: 0; }
 .compare-table td.yes { color: var(--olive); font-weight: 700; }
 .compare-table td.no { color: var(--muted-2); }
+.compare-table--plans tbody th[scope="row"], .compare-table--plans thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.compare-table--plans thead th:first-child { background: var(--mist); }
+@media (max-width: 640px) { .compare-table--plans th[scope="row"] { min-width: 150px; } .compare-table--plans { font-size: 13.5px; } }
 
 /* ---------- FAQ ---------- */
 .faq-list { display: flex; flex-direction: column; gap: 10px; }

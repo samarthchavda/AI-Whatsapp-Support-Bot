@@ -17,6 +17,7 @@ import {
 } from 'react-icons/fa';
 import api, { getAdminProfile, getPricingPlans, createRazorpayOrder, verifyRazorpayPayment } from '../../../services/api';
 import './Billing.css';
+import { planLabel } from '../../../utils/planNames';
 
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const PINCODE_RE = /^[1-9][0-9]{5}$/;
@@ -31,6 +32,16 @@ const STATE_CODE_MAP = {
   '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry', '35': 'Andaman and Nicobar Islands',
   '36': 'Telangana', '37': 'Andhra Pradesh', '38': 'Ladakh'
 };
+
+// Used only when a plan record does not set a limit. Matches backend config/standardPlans.js.
+const STANDARD_PLAN_FALLBACKS = {
+  free_trial: { maxConversations: -1, maxMessages: -1, maxAiRepliesPerMonth: 100, aiTopupAvailable: false, maxWhatsAppConnections: 1, maxKbUploads: 1, maxIntegrations: 1, maxBroadcastCampaigns: 2, maxBroadcastMessages: 10 },
+  growth: { maxConversations: -1, maxMessages: -1, maxAiRepliesPerMonth: 2000, aiTopupAvailable: true, maxWhatsAppConnections: 1, maxKbUploads: 3, maxIntegrations: 1, maxBroadcastCampaigns: 10, maxBroadcastMessages: 5000 },
+  premium: { maxConversations: -1, maxMessages: -1, maxAiRepliesPerMonth: 10000, aiTopupAvailable: true, maxWhatsAppConnections: 3, maxKbUploads: 10, maxIntegrations: 3, maxBroadcastCampaigns: -1, maxBroadcastMessages: -1 }
+};
+
+// Plans whose AI replies are counted against a monthly allowance (shows the "AI included" note).
+const AI_ALLOWANCE_PLANS = ['free_trial', 'starter', 'growth', 'professional', 'premium'];
 
 function normalizePlanSlug(name) {
   const raw = String(name || 'starter').toLowerCase().trim();
@@ -508,11 +519,13 @@ function Billing() {
     aiTopupAvailable: true,
     maxWhatsAppConnections: 5
   } : {
-    maxConversations: (normalizedProfilePlan === 'growth' || normalizedProfilePlan === 'scale') ? -1 : 500,
-    maxMessages: (normalizedProfilePlan === 'growth' || normalizedProfilePlan === 'scale') ? -1 : 2000,
-    maxAiRepliesPerMonth: normalizedProfilePlan === 'growth' ? 5000 : normalizedProfilePlan === 'scale' ? -1 : 2000,
-    aiTopupAvailable: normalizedProfilePlan === 'growth' || normalizedProfilePlan === 'scale',
-    maxWhatsAppConnections: normalizedProfilePlan === 'growth' ? 3 : normalizedProfilePlan === 'scale' ? 5 : 1
+    ...(STANDARD_PLAN_FALLBACKS[normalizedProfilePlan] || {
+      maxConversations: normalizedProfilePlan === 'scale' ? -1 : 500,
+      maxMessages: normalizedProfilePlan === 'scale' ? -1 : 2000,
+      maxAiRepliesPerMonth: normalizedProfilePlan === 'scale' ? -1 : 2000,
+      aiTopupAvailable: normalizedProfilePlan === 'scale',
+      maxWhatsAppConnections: normalizedProfilePlan === 'scale' ? 5 : 1
+    })
   };
   const currentLimits = currentPlanDetails?.usageLimits || {};
   const currentPlanFlags = currentPlanDetails?.features || {};
@@ -531,9 +544,10 @@ function Billing() {
   const paymentMethodText = latestPaidInvoice
     ? `${PAYMENT_METHOD_LABELS[latestPaidInvoice.paymentMethod] || 'Online payment'} (${new Date(latestPaidInvoice.paidDate || latestPaidInvoice.issuedDate).toLocaleDateString('en-IN')})`
     : 'No payments yet';
-  const rawPlanDisplayName = currentPlanDetails?.displayName || (profile?.subscriptionPlan ? profile.subscriptionPlan.charAt(0).toUpperCase() + profile.subscriptionPlan.slice(1) : 'Starter');
+  const rawPlanDisplayName = currentPlanDetails?.displayName || planLabel(profile?.subscriptionPlan);
   const planBaseTitle = String(rawPlanDisplayName).replace(/\s+plan$/i, '').trim() || 'Starter';
-  const planDisplayName = `${planBaseTitle} Plan`;
+  const planDisplayName = /trial$/i.test(planBaseTitle) ? planBaseTitle : `${planBaseTitle} Plan`;
+  const trialHeading = /trial$/i.test(planBaseTitle) ? planBaseTitle : `${planDisplayName} Trial`;
   const planMonthlyPrice = profile?.monthlyPrice || currentPlanDetails?.monthlyPrice;
   const currentFeatures = {
     ...fallbackFeatures,
@@ -542,8 +556,8 @@ function Billing() {
     maxAiRepliesPerMonth: currentLimits.maxAiRepliesPerMonth ?? fallbackFeatures.maxAiRepliesPerMonth,
     aiTopupAvailable: currentPlanFlags.aiTopupAvailable ?? fallbackFeatures.aiTopupAvailable,
     maxWhatsAppConnections: currentLimits.maxWhatsAppConnections ?? fallbackFeatures.maxWhatsAppConnections,
-    maxBroadcastMessages: currentLimits.maxBroadcastMessages ?? 0,
-    maxBroadcastCampaigns: currentLimits.maxBroadcastCampaigns ?? 0
+    maxBroadcastMessages: currentLimits.maxBroadcastMessages ?? fallbackFeatures.maxBroadcastMessages ?? 0,
+    maxBroadcastCampaigns: currentLimits.maxBroadcastCampaigns ?? fallbackFeatures.maxBroadcastCampaigns ?? 0
   };
 
   const aiRepliesUsed = profile?.totalMessagesProcessed || 0;
@@ -604,8 +618,8 @@ function Billing() {
               </span>
               <h3>
                 {isExpired
-                  ? `Your ${planDisplayName} Trial has expired`
-                  : `${planDisplayName} Trial Active`}
+                  ? `Your ${trialHeading} has expired`
+                  : `${trialHeading} Active`}
               </h3>
               <p>
                 {profile?.selfSignupTrial === true
@@ -648,7 +662,7 @@ function Billing() {
             )}
           </div>
 
-          {['starter', 'growth', 'professional'].includes(profile?.subscriptionPlan) && (
+          {AI_ALLOWANCE_PLANS.includes(profile?.subscriptionPlan) && (
             <p className="billing-meta-plan-note">
               AI support is included within your plan&apos;s usage limits. Meta bills WhatsApp message delivery separately.
             </p>
@@ -840,15 +854,16 @@ function Billing() {
             const discountValue = activeCoupon ? (cyclePrice * Number(activeCoupon.discountPercent || 0)) / 100 : 0;
             const discountedPrice = Math.max(0, cyclePrice - discountValue);
 
-            const convLimit = limits.monthlyConversations ?? (cardSlug === 'starter' ? 500 : -1);
-            const msgLimit = limits.monthlyMessages ?? (cardSlug === 'starter' ? 2000 : -1);
-            const aiRepliesLimitCard = limits.maxAiRepliesPerMonth ?? (cardSlug === 'growth' ? 5000 : cardSlug === 'starter' ? 2000 : -1);
-            const waLimit = limits.maxWhatsAppConnections ?? (cardSlug === 'growth' ? 3 : cardSlug === 'scale' ? 5 : 1);
-            const kbLimit = limits.maxKbUploads ?? (cardSlug === 'growth' ? 3 : cardSlug === 'scale' ? -1 : 1);
+            const std = STANDARD_PLAN_FALLBACKS[cardSlug] || {};
+            const convLimit = limits.monthlyConversations ?? std.maxConversations ?? (cardSlug === 'starter' ? 500 : -1);
+            const msgLimit = limits.monthlyMessages ?? std.maxMessages ?? (cardSlug === 'starter' ? 2000 : -1);
+            const aiRepliesLimitCard = limits.maxAiRepliesPerMonth ?? std.maxAiRepliesPerMonth ?? (cardSlug === 'starter' ? 2000 : -1);
+            const waLimit = limits.maxWhatsAppConnections ?? std.maxWhatsAppConnections ?? (cardSlug === 'scale' ? 5 : 1);
+            const kbLimit = limits.maxKbUploads ?? std.maxKbUploads ?? (cardSlug === 'scale' ? -1 : 1);
             const kbPages = limits.maxKbPdfPages ?? (cardSlug === 'starter' ? 4 : 0);
-            const storeLimit = limits.maxIntegrations ?? (cardSlug === 'growth' ? 2 : 1);
-            const bcastCamp = limits.maxBroadcastCampaigns ?? (cardSlug === 'starter' ? 5 : -1);
-            const bcastMsgs = limits.maxBroadcastMessages ?? (cardSlug === 'starter' ? 5000 : -1);
+            const storeLimit = limits.maxIntegrations ?? std.maxIntegrations ?? 1;
+            const bcastCamp = limits.maxBroadcastCampaigns ?? std.maxBroadcastCampaigns ?? (cardSlug === 'starter' ? 5 : -1);
+            const bcastMsgs = limits.maxBroadcastMessages ?? std.maxBroadcastMessages ?? (cardSlug === 'starter' ? 5000 : -1);
 
             const actionLabel = isPaidCurrent
               ? 'Current Active Plan'
@@ -887,7 +902,7 @@ function Billing() {
                   </p>
                 )}
 
-                {['starter', 'growth', 'professional'].includes(cardSlug) && (
+                {AI_ALLOWANCE_PLANS.includes(cardSlug) && (
                   <p className="billing-meta-plan-note">
                     AI support is included within this plan&apos;s usage limits. Meta charges separately for WhatsApp message delivery.
                   </p>
@@ -934,6 +949,13 @@ function Billing() {
                       <><FaCheck style={{ color: '#1677FF' }} /> Abandoned Cart Recovery &amp; Catalog Sync</>
                     ) : (
                       <><FaTimes style={{ color: '#ef4444' }} /> <span style={{ textDecoration: 'line-through' }}>Abandoned Cart Recovery &amp; Catalog Sync</span></>
+                    )}
+                  </li>
+                  <li style={{ opacity: features.whatsappAutomations ? 1 : 0.5 }}>
+                    {features.whatsappAutomations ? (
+                      <><FaCheck style={{ color: '#1677FF' }} /> WhatsApp Automations &amp; Escalations</>
+                    ) : (
+                      <><FaTimes style={{ color: '#ef4444' }} /> <span style={{ textDecoration: 'line-through' }}>WhatsApp Automations &amp; Escalations</span></>
                     )}
                   </li>
                   <li style={{ opacity: features.advancedAnalytics ? 1 : 0.5 }}>

@@ -213,10 +213,10 @@ const requireFeature = (featureName) => {
       const planName = subscriptionService.normalizePlanName(req.admin.subscriptionPlan);
       const displayPlan = planName.charAt(0).toUpperCase() + planName.slice(1);
       
-      let requiredPlan = 'Growth or Scale';
-      if (['customBranding', 'developerApi'].includes(featureName)) {
-        requiredPlan = 'Scale';
-      }
+      // Name the cheapest public plan that has the feature (Growth, then Premium).
+      let requiredPlan = 'a higher';
+      if (subscriptionService.isFeatureAllowed('growth', featureName)) requiredPlan = 'Growth';
+      else if (subscriptionService.isFeatureAllowed('premium', featureName)) requiredPlan = 'Premium';
 
       return res.status(403).json({
         success: false,

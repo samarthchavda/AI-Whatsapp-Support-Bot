@@ -13,7 +13,7 @@ beforeEach(() => jest.clearAllMocks());
 
 test('Starter cannot fetch or view Growth contacts', () => {
   renderPage({ subscriptionPlan: 'starter', subscriptionStatus: 'active' });
-  expect(screen.getByText('Contacts are in the Growth Plan')).toBeInTheDocument();
+  expect(screen.getByText('Contacts are in the Growth and Premium plans')).toBeInTheDocument();
   expect(api.get).not.toHaveBeenCalled();
 });
 

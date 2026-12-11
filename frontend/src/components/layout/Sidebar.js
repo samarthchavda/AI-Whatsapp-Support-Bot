@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { FaHome, FaComments, FaPlug, FaSignOutAlt, FaUser, FaBrain, FaCommentDots, FaBroadcastTower, FaChartLine, FaCog, FaCrown, FaFileAlt, FaCoins, FaHeartbeat, FaBullhorn, FaBlog, FaWhatsapp, FaShieldAlt, FaToggleOn, FaTimes, FaTags, FaUserTag, FaCode, FaUserPlus, FaShopify, FaWordpress, FaHeadset, FaChevronDown, FaChevronRight, FaLock, FaAddressBook, FaMagic, FaRobot } from 'react-icons/fa';
 import { useEffectiveAccess } from '../../context/EffectiveAccessContext';
+import { hasContactSync } from '../../utils/planNames';
 
 export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onClose }) {
   const location = useLocation();
@@ -41,9 +42,7 @@ export default function Sidebar({ admin, onLogout, isOpen, onToggle, onOpen, onC
     return canViewPage(key);
   };
   const canUseTemplates = isPageAllowed('templates') || isPageAllowed('whatsapp-templates');
-  const isGrowthContacts = ['growth', 'professional', 'pro'].includes(String(admin?.subscriptionPlan || '').toLowerCase()) &&
-    admin?.subscriptionStatus === 'active' &&
-    (!admin.subscriptionEndDate || new Date(admin.subscriptionEndDate) > new Date());
+  const isGrowthContacts = hasContactSync(admin);
 
   return (
     <div

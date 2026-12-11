@@ -18,7 +18,7 @@ const request = (body) => ({ body, get: jest.fn(() => 'kwickbot.in'), headers: {
 describe('Merchant self signup', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  test('creates only a Starter trial account and signs the merchant in', async () => {
+  test('creates only a Free Trial account (whatever plan is posted) and signs the merchant in', async () => {
     const start = new Date('2026-11-24T00:00:00.000Z');
     const end = new Date('2026-12-08T00:00:00.000Z');
     jest.spyOn(Admin, 'exists').mockResolvedValue(null);
@@ -39,7 +39,7 @@ describe('Merchant self signup', () => {
 
     await signup(request({ ...validBody, subscriptionPlan: 'scale', role: 'super_admin', monthlyPrice: 0 }), res);
 
-    expect(assignment).toHaveBeenCalledWith({ subscriptionPlan: 'starter', subscriptionStatus: 'trial', trialDays: 14 });
+    expect(assignment).toHaveBeenCalledWith({ subscriptionPlan: 'free_trial', subscriptionStatus: 'trial', trialDays: 14 });
     expect(create).toHaveBeenCalledWith(expect.objectContaining({
       email: 'owner@example.com', role: 'admin', subscriptionPlan: 'starter',
       subscriptionStatus: 'trial', profileCompleted: false, trialStartedAt: start

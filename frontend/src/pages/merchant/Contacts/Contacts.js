@@ -2,14 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FaAddressBook, FaSearch, FaSync } from 'react-icons/fa';
 import api from '../../../services/api';
+import { hasContactSync } from '../../../utils/planNames';
 import './Contacts.css';
 
-const hasGrowthAccess = (admin) => {
-  const plan = String(admin?.subscriptionPlan || '').toLowerCase();
-  return ['growth', 'professional', 'pro'].includes(plan) &&
-    admin?.subscriptionStatus === 'active' &&
-    (!admin.subscriptionEndDate || new Date(admin.subscriptionEndDate) > new Date());
-};
+const hasGrowthAccess = hasContactSync;
 
 export default function Contacts({ admin }) {
   const allowed = hasGrowthAccess(admin);
@@ -62,7 +58,7 @@ export default function Contacts({ admin }) {
   }, [allowed, page, search, refreshKey]);
 
   if (!allowed) return <div className="container contacts-page">
-    <div className="contacts-empty"><FaAddressBook aria-hidden="true" /><h1>Contacts are in the Growth Plan</h1><p>Activate Growth to import WhatsApp Business App contacts and view your customer contacts here.</p><Link className="btn btn-primary" to="/dashboard/billing">View Growth Plan</Link></div>
+    <div className="contacts-empty"><FaAddressBook aria-hidden="true" /><h1>Contacts are in the Growth and Premium plans</h1><p>Choose a plan to import WhatsApp Business App contacts and view your customer contacts here.</p><Link className="btn btn-primary" to="/dashboard/billing">View plans</Link></div>
   </div>;
 
   return <div className="container contacts-page">

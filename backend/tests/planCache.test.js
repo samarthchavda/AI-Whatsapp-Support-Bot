@@ -1,14 +1,16 @@
 const planCache = require('../services/planCache');
 const { getPlanLimit, isFeatureAllowed, PLAN_DEFINITIONS } = require('../config/planConstants');
+const { GROWTH_PLAN, PREMIUM_PLAN, FREE_TRIAL_PLAN } = require('../config/standardPlans');
 
-// Snapshot of the live plans served by /api/auth/plans/public (Nov 2026)
+// Snapshot of the live plans served by /api/auth/plans/public
 const LIVE_PLANS = [
   { name: 'starter', category: 'kwickbot_crm',
     usageLimits: { monthlyConversations: 500, monthlyMessages: 2000, geminiTokensPerMonth: 50000, maxWhatsAppConnections: 1, maxKbUploads: 1, maxKbPdfPages: 4, maxIntegrations: 1, maxBroadcastCampaigns: 5, maxBroadcastMessages: 5000 },
     features: { liveChat: true, knowledgeBase: true, broadcasts: true, abandonedCartRecovery: false, advancedAnalytics: false, scheduledBroadcasts: false, productCatalogSync: false, customBranding: false, developerApi: false } },
-  { name: 'growth', category: 'kwickbot_crm',
-    usageLimits: { monthlyConversations: -1, monthlyMessages: -1, geminiTokensPerMonth: -1, maxWhatsAppConnections: 3, maxKbUploads: 3, maxKbPdfPages: 0, maxIntegrations: 2, maxBroadcastCampaigns: -1, maxBroadcastMessages: -1 },
-    features: { liveChat: true, abandonedCartRecovery: true, advancedAnalytics: true, scheduledBroadcasts: true, productCatalogSync: true, customBranding: false, developerApi: true } },
+  // Growth, Premium and Free Trial as written by setupStandardPlans.js (Dec 2026)
+  { name: 'free_trial', category: 'kwickbot_crm', usageLimits: FREE_TRIAL_PLAN.usageLimits, features: FREE_TRIAL_PLAN.features },
+  { name: 'growth', category: 'kwickbot_crm', usageLimits: GROWTH_PLAN.usageLimits, features: GROWTH_PLAN.features },
+  { name: 'premium', category: 'kwickbot_crm', usageLimits: PREMIUM_PLAN.usageLimits, features: PREMIUM_PLAN.features },
   { name: 'crm_connect', category: 'crm_integration',
     usageLimits: { monthlyConversations: 2000, maxWhatsAppConnections: 1, maxBroadcastCampaigns: 0, maxBroadcastMessages: 0 },
     features: { scheduledBroadcasts: false, customBranding: false } },
@@ -26,8 +28,8 @@ const ENFORCED_LIMITS = ['maxConversations', 'maxBroadcastCampaigns', 'maxBroadc
 describe('plan limits follow the live plans', () => {
   beforeAll(() => planCache.__setCacheForTests(LIVE_PLANS));
 
-  test('Starter and Growth enforcement is unchanged for every enforced key', () => {
-    for (const plan of ['starter', 'growth']) {
+  test('live plans and fallbacks agree for every enforced key', () => {
+    for (const plan of ['starter', 'free_trial', 'growth', 'premium']) {
       for (const key of ENFORCED_FLAGS) {
         expect([plan, key, isFeatureAllowed(plan, key)]).toEqual([plan, key, Boolean(PLAN_DEFINITIONS[plan].features[key])]);
       }
@@ -37,8 +39,9 @@ describe('plan limits follow the live plans', () => {
     }
   });
 
-  test('PDF page limit 0 on Growth still means no page limit', () => {
-    expect(getPlanLimit('growth', 'maxKbPdfPages') > 0).toBe(false);
+  test('PDF page limits come from the live plans', () => {
+    expect(getPlanLimit('growth', 'maxKbPdfPages')).toBe(20);
+    expect(getPlanLimit('premium', 'maxKbPdfPages')).toBe(50);
     expect(getPlanLimit('starter', 'maxKbPdfPages')).toBe(4);
   });
 

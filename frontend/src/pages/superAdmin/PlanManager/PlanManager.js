@@ -448,7 +448,8 @@ function PlanManager() {
   };
 
   // Filter & Search Logic
-  const visiblePlans = plans.filter((plan) => !['starter', 'growth', 'scale'].includes(String(plan.name || '').toLowerCase()));
+  // Legacy e-commerce plans stay hidden; Free Trial, Growth and Premium are the live public plans.
+  const visiblePlans = plans.filter((plan) => !['starter', 'scale'].includes(String(plan.name || '').toLowerCase()));
 
   const filteredPlans = visiblePlans.filter(p => {
     // 1. Search term match

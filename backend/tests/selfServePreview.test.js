@@ -148,7 +148,7 @@ describe('self-signup preview', () => {
     });
   });
 
-  test('blocks API key fetch on Starter plan while allowing active Growth plan', async () => {
+  test('blocks API key fetch on Starter and Growth while allowing active Premium', async () => {
     jest.spyOn(Admin, 'findById').mockResolvedValueOnce({
       _id: 'merchant-starter',
       role: 'admin',
@@ -171,11 +171,23 @@ describe('self-signup preview', () => {
       selfSignupTrial: false,
       subscriptionStatus: 'active',
       subscriptionPlan: 'growth',
-      apiKey: 'kw_live_existing_key'
+      apiKey: null
     });
     const growthRes = response();
     await getApiKey({ admin: { _id: 'merchant-growth' } }, growthRes);
-    expect(growthRes.json).toHaveBeenCalledWith({
+    expect(growthRes.status).toHaveBeenCalledWith(403);
+
+    jest.spyOn(Admin, 'findById').mockResolvedValueOnce({
+      _id: 'merchant-premium',
+      role: 'admin',
+      selfSignupTrial: false,
+      subscriptionStatus: 'active',
+      subscriptionPlan: 'premium',
+      apiKey: 'kw_live_existing_key'
+    });
+    const premiumRes = response();
+    await getApiKey({ admin: { _id: 'merchant-premium' } }, premiumRes);
+    expect(premiumRes.json).toHaveBeenCalledWith({
       success: true,
       apiKey: 'kw_live_existing_key'
     });

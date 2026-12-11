@@ -11,11 +11,14 @@ const growth = { _id: 'merchant-1', subscriptionPlan: 'growth', subscriptionStat
 
 beforeEach(() => jest.clearAllMocks());
 
-test('only an active Growth subscription can use automatic contacts', () => {
+test('only plans with contact sync, active or on trial, can use automatic contacts', () => {
   expect(canUseGrowthContactSync(growth)).toBe(true);
+  expect(canUseGrowthContactSync({ ...growth, subscriptionPlan: 'premium' })).toBe(true);
+  expect(canUseGrowthContactSync({ ...growth, subscriptionPlan: 'free_trial', subscriptionStatus: 'trial' })).toBe(true);
   expect(canUseGrowthContactSync({ ...growth, subscriptionPlan: 'starter' })).toBe(false);
   expect(canUseGrowthContactSync({ ...growth, subscriptionPlan: 'scale' })).toBe(false);
-  expect(canUseGrowthContactSync({ ...growth, subscriptionStatus: 'trial' })).toBe(false);
+  expect(canUseGrowthContactSync({ ...growth, subscriptionStatus: 'cancelled' })).toBe(false);
+  expect(canUseGrowthContactSync({ ...growth, isActive: false })).toBe(false);
   expect(canUseGrowthContactSync({ ...growth, subscriptionEndDate: new Date('2020-01-01') })).toBe(false);
 });
 

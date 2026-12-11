@@ -1,10 +1,14 @@
 /**
- * Official Centralized Subscription Plan Definitions & Features
- * Kwickbot Public Pricing Source of Truth:
- * - STARTER  (starter): ₹1,499/mo | 500 Conversations | 2,000 Messages | 1 WA Connection | 1 PDF (4 pages) | 1 Store Integration | 5 Broadcast Campaigns
- * - GROWTH   (growth):  ₹2,499/mo | Unlimited AI conversations and broadcasts | 3 WA Connections | 2 Store Integrations | Developer API
- * - SCALE    (scale):   ₹9,999/mo | Unlimited Conversations | Unlimited Messages | 5 WA Connections | Unlimited PDF KBs | Multiple Store Integrations | 25,000 Broadcast Msgs | Unlimited Campaigns
+ * Subscription plan fallbacks. The live PricingPlan records (Plan Manager) are the
+ * source of truth; these only fill keys a live record does not define.
+ *
+ * Public e-commerce plans (config/standardPlans.js):
+ * - FREE TRIAL (free_trial): ₹0 for 14 days | 1 number | 1 store | 100 AI replies
+ * - GROWTH     (growth):     ₹1,499/mo | 1 number | 1 store | 2,000 AI replies | 5,000 broadcast messages
+ * - PREMIUM    (premium):    ₹2,999/mo | 3 numbers | 3 stores | 10,000 AI replies | unlimited broadcasts | automations | API
+ * Legacy, kept for existing accounts: STARTER (starter), SCALE (scale), CUSTOM and CRM plans.
  */
+const { FREE_TRIAL_PLAN, GROWTH_PLAN, PREMIUM_PLAN, toPlanConstant } = require('./standardPlans');
 
 const PLAN_DEFINITIONS = {
   starter: {
@@ -44,43 +48,11 @@ const PLAN_DEFINITIONS = {
       prioritySupport: false
     }
   },
-  growth: {
-    name: 'growth',
-    displayName: 'Growth Plan',
-    monthlyPrice: 2499,
-    description: 'For growing e-commerce stores with AI support, recovery automations, and CRM-ready APIs.',
-    features: {
-      maxConversations: -1,
-      maxMessages: -1,
-      maxAiRepliesPerMonth: 5000,
-      aiTopupAvailable: true,
-      geminiTokensPerMonth: -1,
-      maxWhatsAppConnections: 3,
-      maxKbUploads: 3,
-      maxIntegrations: 2,
-      maxBroadcastMessages: -1,
-      maxBroadcastCampaigns: -1,
-      broadcastingAccess: true,
-      scheduledBroadcasts: true,
-      audienceSegmentation: true,
-      broadcastAnalytics: 'basic',
-      advancedAnalytics: true,
-      escalations: true,
-      orderCancellation: true,
-      abandonedCartRecovery: true,
-      whatsappAutomations: true,
-      productCatalogSync: true,
-      productCatalogAi: true,
-      customBranding: false,
-      developerApi: true,
-      liveChat: true,
-      knowledgeBase: true,
-      aiChatbot: true, // AI answers in the chatbot builder
-      integrations: true,
-      whatsappContactSync: true,
-      prioritySupport: true
-    }
-  },
+  // Free Trial, Growth and Premium come from config/standardPlans.js (one definition
+  // shared with the plan migrations), so fallbacks match the live plan records.
+  free_trial: toPlanConstant(FREE_TRIAL_PLAN),
+  growth: toPlanConstant(GROWTH_PLAN),
+  premium: toPlanConstant(PREMIUM_PLAN),
   scale: {
     name: 'scale',
     displayName: 'Scale Plan',

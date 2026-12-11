@@ -7,7 +7,7 @@ const router = express.Router();
 // The main backend's startup migration recreates these if they are deleted,
 // so "delete" archives them instead (hidden and inactive).
 const STANDARD_PLANS = new Set([
-  'starter', 'growth', 'scale', 'crm_connect', 'crm_automation', 'crm_enterprise',
+  'free_trial', 'starter', 'growth', 'premium', 'scale', 'crm_connect', 'crm_automation', 'crm_enterprise',
   'api_starter', 'api_growth', 'api_enterprise', 'custom_automation'
 ]);
 const CATEGORIES = ['kwickbot_crm', 'crm_integration', 'whatsapp_api', 'enterprise_custom'];

@@ -3,6 +3,7 @@ const router = express.Router();
 const developerApiController = require('../controllers/public/developerApiController');
 const apiKeyAuth = require('../middleware/apiKeyAuth');
 const { verifyToken } = require('../middleware/auth');
+const requireDeveloperFeature = require('../middleware/developerFeature');
 
 // Helper middleware: accepts either JWT token (from merchant dashboard) or API key (from external code)
 const dualAuth = async (req, res, next) => {
@@ -60,9 +61,9 @@ router.post('/media/upload', apiKeyAuth, developerApiController.uploadMedia);
 // 2. DEVELOPER WEBHOOK CONFIGURATION & TESTING
 // Usable by both Merchant Dashboard (JWT) & External API (API Key)
 // ==========================================
-router.get('/developer/webhook-config', dualAuth, developerApiController.getWebhookConfig);
-router.post('/developer/webhook-config', dualAuth, developerApiController.updateWebhookConfig);
-router.post('/developer/rotate-secret', dualAuth, developerApiController.rotateWebhookSecret);
-router.post('/developer/test-webhook', dualAuth, developerApiController.testWebhook);
+router.get('/developer/webhook-config', dualAuth, requireDeveloperFeature('customWebhooks', 'developerApi'), developerApiController.getWebhookConfig);
+router.post('/developer/webhook-config', dualAuth, requireDeveloperFeature('customWebhooks', 'developerApi'), developerApiController.updateWebhookConfig);
+router.post('/developer/rotate-secret', dualAuth, requireDeveloperFeature('customWebhooks', 'developerApi'), developerApiController.rotateWebhookSecret);
+router.post('/developer/test-webhook', dualAuth, requireDeveloperFeature('customWebhooks', 'developerApi'), developerApiController.testWebhook);
 
 module.exports = router;

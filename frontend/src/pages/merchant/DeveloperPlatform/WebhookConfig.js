@@ -23,6 +23,7 @@ import {
 } from '../../../services/api';
 import { useOptionalEffectiveAccess } from '../../../context/EffectiveAccessContext';
 import TrialFeatureLockBanner from '../../../components/common/TrialFeatureLockBanner';
+import { useRequiredPlanName } from '../../../utils/planRequirements';
 import './DeveloperPlatform.css';
 import './PlatformDashboard.css';
 import './DeveloperTheme.css';
@@ -40,6 +41,7 @@ const AVAILABLE_EVENTS = [
 
 function WebhookConfig() {
   const { isDeveloperApiLocked, isPreviewSandbox } = useOptionalEffectiveAccess() || {};
+  const requiredPlan = useRequiredPlanName(['customWebhooks', 'developerApi'], 'a plan with webhooks', isDeveloperApiLocked);
   const [webhooks, setWebhooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -212,9 +214,9 @@ function WebhookConfig() {
                 onClick={() => setShowAddModal(true)}
                 disabled={isDeveloperApiLocked}
                 style={isDeveloperApiLocked ? { opacity: 0.65, cursor: 'not-allowed' } : undefined}
-                title={isDeveloperApiLocked ? 'Locked until Growth Plan is active' : 'Add Webhook Endpoint'}
+                title={isDeveloperApiLocked ? `Available on ${requiredPlan}` : 'Add Webhook Endpoint'}
               >
-                {isDeveloperApiLocked ? <FaLock /> : <FaPlus />} {isDeveloperApiLocked ? 'Locked in Free Trial' : 'Add Webhook Endpoint'}
+                {isDeveloperApiLocked ? <FaLock /> : <FaPlus />} {isDeveloperApiLocked ? 'Plan required' : 'Add Webhook Endpoint'}
               </button>
             </div>
           </div>
@@ -223,11 +225,11 @@ function WebhookConfig() {
 
       {isDeveloperApiLocked && (
         <TrialFeatureLockBanner
-          title={isPreviewSandbox ? 'Outbound Webhooks are Locked in Free Trial' : 'Outbound Webhooks Require the Growth Plan'}
+          title={isPreviewSandbox ? 'Outbound Webhooks are Locked in Free Trial' : `Outbound Webhooks Require ${requiredPlan}`}
           description={
             isPreviewSandbox
-              ? 'Registering HTTPS webhook endpoints and receiving signed real-time events is locked during Free Trial. Activate the Growth Plan in Billing to enable webhooks.'
-              : 'Your current plan does not include outbound developer webhooks. Upgrade to the Growth Plan in Billing to configure endpoints.'
+              ? `Registering HTTPS webhook endpoints and receiving signed real-time events is locked during Free Trial. Activate ${requiredPlan} in Billing to enable webhooks.`
+              : `Your current plan does not include outbound developer webhooks. Upgrade to ${requiredPlan} in Billing to configure endpoints.`
           }
         />
       )}
@@ -259,9 +261,9 @@ function WebhookConfig() {
           <div className="empty-state-card">
             <FaLock className="empty-state-icon" style={{ color: '#d97706' }} />
             <h4>Outbound Webhooks Locked</h4>
-            <p>Upgrade to the Growth Plan to register HTTPS webhook URLs, inspect HMAC signatures, and receive live WhatsApp delivery and order events.</p>
+            <p>Upgrade to {requiredPlan} to register HTTPS webhook URLs, inspect HMAC signatures, and receive live WhatsApp delivery and order events.</p>
             <Link to="/dashboard/billing" className="quick-action-btn primary" style={{ textDecoration: 'none' }}>
-              <FaLock /> Activate Growth Plan in Billing
+              <FaLock /> View {requiredPlan} in Billing
             </Link>
           </div>
         ) : webhooks.length === 0 ? (

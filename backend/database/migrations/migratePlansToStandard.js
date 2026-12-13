@@ -611,6 +611,14 @@ async function runMigration(options = {}) {
         // Record exists: preserve existing prices, features, limits, permissions, and publication status untouched
         let needsSave = false;
 
+        // Correct only the old trial marketing copy. Preserve any description
+        // the Super Admin has customized in Plan Manager.
+        if (planData.name === 'free_trial' &&
+            existing.shortDescription === 'Try every store feature free for 14 days. No card needed.') {
+          existing.shortDescription = planData.shortDescription;
+          needsSave = true;
+        }
+
         // Apply the requested Starter entitlement change once, without touching
         // merchant-specific overrides or the Super Admin's other plan settings.
         if (planData.name === 'starter' && (existing.configurationVersion || 0) < 2) {

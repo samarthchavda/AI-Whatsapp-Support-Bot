@@ -2,11 +2,13 @@ const express = require('express');
 const router = express.Router();
 const developerController = require('../controllers/developer/developerController');
 const { verifyToken } = require('../middleware/auth');
+const requireDeveloperFeature = require('../middleware/developerFeature');
 const { requirePage, requirePermission, enforceUsageLimit } = require('../middleware/rbac');
 const { CANONICAL_PAGES, CANONICAL_PERMISSIONS } = require('../constants/permissions');
 
 // All developer routes require JWT authentication
 router.use(verifyToken);
+router.use(requireDeveloperFeature('developerApi', 'apiKeys'));
 
 // 1. Webhook Endpoints
 router.get(

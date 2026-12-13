@@ -21,7 +21,7 @@ const Template = require('../models/Template');
 const Conversation = require('../models/Conversation');
 const whatsappCloudAPI = require('../services/whatsappCloudAPI');
 const { sendBroadcastWithoutQueue } = require('../services/broadcastQueue');
-const { createBroadcast } = require('../controllers/merchant/broadcastController');
+const { createBroadcast, getAllBroadcasts } = require('../controllers/merchant/broadcastController');
 
 function mockRes() {
   return {
@@ -34,6 +34,21 @@ describe('broadcast template dispatch & multi-variable support', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
+  });
+
+  test('history reads counts without loading or saving recipient documents', async () => {
+    const aggregate = jest.spyOn(Broadcast, 'aggregate').mockResolvedValue([{ _id: 'broadcast-1', sentCount: 2, failedCount: 1 }]);
+    jest.spyOn(Broadcast, 'countDocuments').mockResolvedValue(1);
+    const res = mockRes();
+
+    await getAllBroadcasts({ admin: { _id: 'merchant-1' }, query: { page: '1', limit: '20' } }, res);
+
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      success: true, data: [{ _id: 'broadcast-1', sentCount: 2, failedCount: 1 }], total: 1
+    }));
+    const pipeline = aggregate.mock.calls[0][0];
+    expect(pipeline).toEqual(expect.arrayContaining([{ $project: { recipients: 0 } }]));
+    expect(pipeline.find((stage) => stage.$addFields)?.$addFields).toHaveProperty('sentCount');
   });
 
   test('whatsappCloudAPI.sendTemplateMessage supports typed media headers and legacy URL strings', async () => {

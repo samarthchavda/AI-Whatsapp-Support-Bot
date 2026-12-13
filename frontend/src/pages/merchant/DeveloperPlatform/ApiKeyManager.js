@@ -15,6 +15,7 @@ import {
 import { getApiKey, regenerateApiKey } from '../../../services/api';
 import { useOptionalEffectiveAccess } from '../../../context/EffectiveAccessContext';
 import TrialFeatureLockBanner from '../../../components/common/TrialFeatureLockBanner';
+import { useRequiredPlanName } from '../../../utils/planRequirements';
 import './DeveloperPlatform.css';
 import './PlatformDashboard.css';
 import './DeveloperTheme.css';
@@ -22,6 +23,7 @@ import DeveloperBackLink from './DeveloperBackLink';
 
 function ApiKeyManager() {
   const { isDeveloperApiLocked, isPreviewSandbox } = useOptionalEffectiveAccess() || {};
+  const requiredPlan = useRequiredPlanName(['developerApi', 'apiKeys'], 'a plan with Developer API access', isDeveloperApiLocked);
   const [apiKey, setApiKey] = useState('Loading...');
   const [showKey, setShowKey] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -103,11 +105,11 @@ function ApiKeyManager() {
 
       {isDeveloperApiLocked && (
         <TrialFeatureLockBanner
-          title={isPreviewSandbox ? 'API Keys are Locked in Free Trial' : 'API Keys Require the Growth Plan'}
+          title={isPreviewSandbox ? 'API Keys are Locked in Free Trial' : `API Keys Require ${requiredPlan}`}
           description={
             isPreviewSandbox
-              ? 'Generating, revealing, or rotating production API secret keys is locked during Free Trial. Activate the Growth Plan in Billing to integrate your backend via REST API.'
-              : 'Your current plan does not include REST API keys. Upgrade to the Growth Plan in Billing to generate and manage your API secret key.'
+              ? `Generating, revealing, or rotating production API secret keys is locked during Free Trial. Activate ${requiredPlan} in Billing to integrate your backend via REST API.`
+              : `Your current plan does not include REST API keys. Upgrade to ${requiredPlan} in Billing to generate and manage your API secret key.`
           }
         />
       )}
@@ -137,7 +139,7 @@ function ApiKeyManager() {
           </div>
           {isDeveloperApiLocked ? (
             <Link to="/dashboard/billing" className="quick-action-btn primary" style={{ textDecoration: 'none' }}>
-              <FaLock /> Locked · Upgrade to Growth
+              <FaLock /> Locked · View {requiredPlan}
             </Link>
           ) : (
             <button 
@@ -163,7 +165,7 @@ function ApiKeyManager() {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 600, color: 'var(--text-primary, #101828)' }}>
               <FaLock style={{ color: '#d97706' }} />
-              <span>kw_live_•••••••••••••••••••••••••••••••• (Locked until Growth Plan is active)</span>
+              <span>kw_live_•••••••••••••••••••••••••••••••• (Available on {requiredPlan})</span>
             </div>
             <Link to="/dashboard/billing" className="quick-action-btn" style={{ textDecoration: 'none' }}>
               Go to Billing

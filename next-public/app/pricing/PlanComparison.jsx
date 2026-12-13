@@ -28,6 +28,7 @@ const SECTIONS = [
       ['Shopify or WooCommerce stores', limit('maxIntegrations')],
       ['Keep using the WhatsApp Business app on the same number', always],
       ['WhatsApp Business App contact sync', flag('whatsappContactSync')],
+      ['Website WhatsApp chat widget', always],
       ['Order messages: confirmed, shipped, delivered, cancelled', always],
       ['Abandoned-cart reminders', flag('abandonedCartRecovery')],
       ['Product catalog sync', flag('productCatalogSync')]

@@ -2,7 +2,7 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import api from '../../../services/api';
+import api, { getPricingPlans } from '../../../services/api';
 import Broadcast from './Broadcast';
 
 jest.mock('../../../services/api', () => ({
@@ -13,7 +13,8 @@ jest.mock('../../../services/api', () => ({
     delete: jest.fn()
   },
   getAbandonedCarts: jest.fn(),
-  getOrders: jest.fn()
+  getOrders: jest.fn(),
+  getPricingPlans: jest.fn().mockResolvedValue({ data: { data: [] } })
 }));
 
 const multiVarImageTemplate = {
@@ -35,6 +36,7 @@ const multiVarImageTemplate = {
 describe('Broadcast template variables, media header validation, and status badges', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    getPricingPlans.mockResolvedValue({ data: { data: [] } });
     window.alert = jest.fn();
 
     api.get.mockImplementation((url) => {
@@ -119,6 +121,7 @@ describe('Broadcast template variables, media header validation, and status badg
     fireEvent.click(createBtn);
 
     const select = await screen.findByLabelText('WhatsApp Template');
+    await screen.findByRole('option', { name: /jewellery_bridal_offer/ });
     fireEvent.change(select, { target: { value: 'tpl-bridal-1' } });
 
     const var1 = await screen.findByLabelText('Template variable 1');

@@ -69,7 +69,7 @@ const FREE_TRIAL_PLAN = {
   configurationVersion: PLAN_VERSION,
   slug: 'free_trial',
   displayName: 'Free Trial',
-  shortDescription: 'Try every store feature free for 14 days. No card needed.',
+  shortDescription: 'Connect one store and WhatsApp number, try 100 AI replies and 10 broadcast messages for 14 days. No card needed.',
   detailedDescription: 'Connect your WhatsApp number and your Shopify or WooCommerce store, send order and cart messages, and let the AI chatbot answer customers.',
   category: 'kwickbot_crm',
   currency: 'INR',

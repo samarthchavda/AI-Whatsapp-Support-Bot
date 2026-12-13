@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../../../services/api';
 import { Link } from 'react-router-dom';
 import { getAbandonedCarts, getOrders } from '../../../services/api';
+import { useOptionalEffectiveAccess } from '../../../context/EffectiveAccessContext';
+import { useRequiredPlanName } from '../../../utils/planRequirements';
 import { FaBroadcastTower, FaPaperPlane, FaTrash, FaClock, FaRedo, FaEye, FaExclamationTriangle } from 'react-icons/fa';
 
 const getTemplateHeaderFormat = (tpl) => {
@@ -38,6 +40,7 @@ const getTemplateSampleValues = (tpl) => {
 };
 
 function Broadcast() {
+  const access = useOptionalEffectiveAccess();
   const [broadcasts, setBroadcasts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -62,6 +65,8 @@ function Broadcast() {
   });
   const isPreview = previewAccess?.selfSignupTrial === true &&
     (previewAccess.subscriptionStatus !== 'active' || (previewAccess.subscriptionEndDate && new Date(previewAccess.subscriptionEndDate) <= new Date()));
+  const canSchedule = !isPreview && access?.features?.scheduledBroadcasts === true;
+  const schedulePlan = useRequiredPlanName('scheduledBroadcasts', 'a plan with scheduled broadcasts', showCreateForm && !canSchedule);
   const testsLeft = Math.max(0, 2 - (previewAccess?.trialBroadcastsUsed || 0));
 
   const refreshPreviewAccess = async () => {
@@ -177,14 +182,13 @@ function Broadcast() {
       return;
     }
     connectedRef.current = true;
-    await fetchApprovedTemplates(checkId);
     if (checkId === connectionCheckIdRef.current && connectedRef.current) {
       setWhatsappConnectionStatus('connected');
     }
   };
   refreshConnectionRef.current = refreshWhatsAppConnection;
 
-  const fetchApprovedTemplates = async (checkId = connectionCheckIdRef.current, allowAutoSync = true) => {
+  const fetchApprovedTemplates = useCallback(async (checkId = connectionCheckIdRef.current, allowAutoSync = true) => {
     if (!connectedRef.current) return;
     try {
       const res = await api.get('/whatsapp/templates');
@@ -213,7 +217,12 @@ function Broadcast() {
         setSelectedTemplate(null);
       }
     }
-  };
+  }, []);
+
+  // History renders first. Meta templates are needed only while composing a campaign.
+  useEffect(() => {
+    if (showCreateForm && whatsappConnectionStatus === 'connected') fetchApprovedTemplates();
+  }, [showCreateForm, whatsappConnectionStatus, fetchApprovedTemplates]);
 
   const handleSyncTemplates = async () => {
     if (!connectedRef.current) return;
@@ -827,11 +836,14 @@ function Broadcast() {
                 )}
               </div>
 
-              {plan !== 'starter' && !isPreview && <div className="filter-group">
-                <label>Schedule For (Optional)</label>
+              <div className="filter-group">
+                <label htmlFor="broadcast-scheduled-for">Schedule for (optional)</label>
                 <input
+                  id="broadcast-scheduled-for"
                   type="datetime-local"
                   name="scheduledFor"
+                  disabled={!canSchedule}
+                  aria-describedby="broadcast-schedule-help"
                   style={{
                     width: '100%',
                     padding: '14px',
@@ -842,10 +854,10 @@ function Broadcast() {
                     color: 'var(--text-primary)'
                   }}
                 />
-                <small style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '6px', display: 'block' }}>
-                  Leave empty to send immediately
+                <small id="broadcast-schedule-help" style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '6px', display: 'block' }}>
+                  {canSchedule ? 'Leave empty to send immediately' : `Available on ${schedulePlan}. Your current plan sends broadcasts immediately.`}
                 </small>
-              </div>}
+              </div>
 
               {recipientSource === 'csv' ? (
                 <div className="filter-group" style={{ gridColumn: 'span 2' }}>

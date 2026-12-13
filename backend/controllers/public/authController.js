@@ -1562,26 +1562,24 @@ Best regards,
 async function checkDeveloperApiAccess(admin) {
   if (admin.role === 'super_admin') return { allowed: true };
 
+  const { hasDeveloperEntitlement, requiredPlanName } = require('../../services/developerEntitlements');
+
   const { isSelfServePreview } = require('../../services/selfServePreview');
   if (isSelfServePreview(admin)) {
+    const upgradePlan = await requiredPlanName(['developerApi', 'apiKeys']);
     return {
       allowed: false,
       code: 'TRIAL_FEATURE_LOCKED',
-      error: 'API keys are locked during Free Trial. Activate the Growth Plan in Billing to generate API keys.'
+      error: `API keys are locked during Free Trial. Activate ${upgradePlan} in Billing to generate API keys.`
     };
   }
 
-  const subscriptionService = require('../../services/subscriptionService');
-  const [hasDeveloperApi, hasApiKeys] = await Promise.all([
-    subscriptionService.isFeatureAllowedDynamic(admin.subscriptionPlan, 'developerApi'),
-    subscriptionService.isFeatureAllowedDynamic(admin.subscriptionPlan, 'apiKeys')
-  ]);
-
-  if (!hasDeveloperApi && !hasApiKeys) {
+  if (!(await hasDeveloperEntitlement(admin, ['developerApi', 'apiKeys']))) {
+    const upgradePlan = await requiredPlanName(['developerApi', 'apiKeys']);
     return {
       allowed: false,
       code: 'PLAN_UPGRADE_REQUIRED',
-      error: 'API keys are not included in your current plan. Upgrade to the Premium plan in Billing to unlock API access.'
+      error: `API keys are not included in your current plan. Upgrade to ${upgradePlan} in Billing to unlock API access.`
     };
   }
 

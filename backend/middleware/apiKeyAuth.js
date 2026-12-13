@@ -1,5 +1,5 @@
 const Admin = require('../models/Admin');
-const PricingPlan = require('../models/PricingPlan');
+const { hasDeveloperEntitlement, requiredPlanName } = require('../services/developerEntitlements');
 
 /**
  * Middleware to authenticate external API requests using Kwickbot API Keys (kw_live_...).
@@ -53,11 +53,12 @@ const apiKeyAuth = async (req, res, next) => {
       });
     }
 
-    // Optional plan feature gate check (ensure subscription is not cancelled or expired)
-    if (admin.role !== 'super_admin' && admin.subscriptionStatus === 'cancelled') {
+    // A previously issued key must stop working when its plan loses API access.
+    if (!(await hasDeveloperEntitlement(admin, ['developerApi', 'apiKeys']))) {
+      const planName = await requiredPlanName(['developerApi', 'apiKeys']);
       return res.status(403).json({
-        success: false,
-        error: 'Subscription expired or cancelled. Please renew your plan to continue using Developer API.'
+        success: false, code: 'PLAN_UPGRADE_REQUIRED',
+        error: `Developer API access is not active on this account. Upgrade to ${planName} in Billing.`
       });
     }
 

@@ -561,45 +561,42 @@ async function parseCSVFile(filePath) {
 exports.getAllBroadcasts = async (req, res) => {
   try {
     const { page = 1, limit = 20, status } = req.query;
+    const pageNumber = Math.max(1, Number.parseInt(page, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
 
     const query = { admin: req.admin._id };
     if (status) {
       query.status = status;
     }
 
-    const broadcasts = await Broadcast.find(query)
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit)
-      .exec();
-
-    // Auto-correct any out-of-sync counts in database
-    for (const b of broadcasts) {
-      if (b.recipients && b.recipients.length > 0) {
-        const realSent = b.recipients.filter(r => r.status === 'sent' || r.status === 'delivered' || r.status === 'read').length;
-        const realFailed = b.recipients.filter(r => r.status === 'failed').length;
-        if (b.sentCount !== realSent || b.failedCount !== realFailed) {
-          b.sentCount = realSent;
-          b.failedCount = realFailed;
-          await b.save();
-        }
-      }
-    }
-
-    const count = await Broadcast.countDocuments(query);
-
-    // Sanitize response to omit full recipients array for listing
-    const sanitizedData = broadcasts.map(b => {
-      const obj = b.toObject();
-      delete obj.recipients;
-      return obj;
+    // Count recipient outcomes in MongoDB without sending large recipient arrays
+    // over the wire or writing to the database during a history read.
+    const recipientCount = (statuses) => ({
+      $size: { $filter: {
+        input: { $ifNull: ['$recipients', []] }, as: 'recipient',
+        cond: { $in: ['$$recipient.status', statuses] }
+      } }
     });
+    const [broadcasts, count] = await Promise.all([
+      Broadcast.aggregate([
+        { $match: query },
+        { $sort: { createdAt: -1 } },
+        { $skip: (pageNumber - 1) * pageSize },
+        { $limit: pageSize },
+        { $addFields: {
+          sentCount: { $cond: [{ $gt: [{ $size: { $ifNull: ['$recipients', []] } }, 0] }, recipientCount(['sent', 'delivered', 'read']), '$sentCount'] },
+          failedCount: { $cond: [{ $gt: [{ $size: { $ifNull: ['$recipients', []] } }, 0] }, recipientCount(['failed']), '$failedCount'] }
+        } },
+        { $project: { recipients: 0 } }
+      ]),
+      Broadcast.countDocuments(query)
+    ]);
 
     res.json({
       success: true,
-      data: sanitizedData,
-      totalPages: Math.ceil(count / limit),
-      currentPage: page,
+      data: broadcasts,
+      totalPages: Math.ceil(count / pageSize),
+      currentPage: pageNumber,
       total: count
     });
   } catch (error) {

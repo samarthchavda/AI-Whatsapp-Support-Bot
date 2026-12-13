@@ -150,6 +150,7 @@ function limitLines(plan) {
   if (cat === 'kwickbot_crm' && l.maxIntegrations) {
     lines.push(unlimited(l.maxIntegrations) ? 'Unlimited Shopify / WooCommerce stores' : `${plural(l.maxIntegrations, 'store', 'stores')} (Shopify or WooCommerce)`);
   }
+  if (cat === 'kwickbot_crm') lines.push('Website WhatsApp chat widget');
   if (cat === 'crm_integration' && l.maxCrmConnections) {
     lines.push(unlimited(l.maxCrmConnections) ? 'Unlimited CRM connections' : plural(l.maxCrmConnections, 'CRM connection', 'CRM connections'));
   }

@@ -16,12 +16,14 @@ import {
 import { getDeveloperUsage, getDeveloperWebhooks } from '../../../services/api';
 import { useEffectiveAccess } from '../../../context/EffectiveAccessContext';
 import TrialFeatureLockBanner from '../../../components/common/TrialFeatureLockBanner';
+import { useRequiredPlanName } from '../../../utils/planRequirements';
 import './DeveloperPlatform.css';
 import './PlatformDashboard.css';
 import './DeveloperTheme.css';
 
 function ApiDashboard() {
   const { usageLimits, getUsageLimit, isDeveloperApiLocked, isPreviewSandbox } = useEffectiveAccess();
+  const requiredPlan = useRequiredPlanName(['developerApi', 'apiKeys'], 'a plan with Developer API access', isDeveloperApiLocked);
   const [usage, setUsage] = useState(null);
   const [webhooksCount, setWebhooksCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -87,11 +89,11 @@ function ApiDashboard() {
 
       {isDeveloperApiLocked && (
         <TrialFeatureLockBanner
-          title={isPreviewSandbox ? 'WhatsApp Developer API, Keys & Webhooks are Locked in Free Trial' : 'WhatsApp Developer API Requires the Growth Plan'}
+          title={isPreviewSandbox ? 'WhatsApp Developer API, Keys & Webhooks are Locked in Free Trial' : `WhatsApp Developer API Requires ${requiredPlan}`}
           description={
             isPreviewSandbox
-              ? 'You can preview the Developer API workspace during Free Trial. Activate the Growth Plan in Billing to generate API keys, configure outbound webhooks, and send REST API requests.'
-              : 'REST API keys and outbound webhooks are included in the Growth Plan. Upgrade in Billing to unlock WhatsApp Developer API access.'
+              ? `You can preview the Developer API workspace during Free Trial. Activate ${requiredPlan} in Billing to generate API keys, configure outbound webhooks, and send REST API requests.`
+              : `REST API keys and outbound webhooks are included in ${requiredPlan}. Upgrade in Billing to unlock WhatsApp Developer API access.`
           }
         />
       )}
@@ -122,7 +124,7 @@ function ApiDashboard() {
             <span className="stat-label">Monthly API Requests</span>
             <span className="stat-val">{isDeveloperApiLocked ? 'Locked' : totalRequests.toLocaleString()}</span>
             <span className="stat-sub">
-              {isDeveloperApiLocked ? 'Growth Plan required' : `Quota: ${monthlyApiLimit.toLocaleString()} (${usagePercent}%)`}
+              {isDeveloperApiLocked ? `${requiredPlan} required` : `Quota: ${monthlyApiLimit.toLocaleString()} (${usagePercent}%)`}
             </span>
           </div>
         </div>
@@ -148,7 +150,7 @@ function ApiDashboard() {
             <span className="stat-label">Active Webhooks</span>
             <span className="stat-val">{isDeveloperApiLocked ? 'Locked' : webhooksCount}</span>
             <span className="stat-sub">
-              {isDeveloperApiLocked ? 'Locked in Free Trial' : 'Configured HTTP listener endpoints'}
+              {isDeveloperApiLocked ? 'Plan required' : 'Configured HTTP listener endpoints'}
             </span>
           </div>
         </div>

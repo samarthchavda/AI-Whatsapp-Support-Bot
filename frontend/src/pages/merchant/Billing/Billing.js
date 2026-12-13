@@ -965,8 +965,8 @@ function Billing() {
                       <><FaTimes style={{ color: '#ef4444' }} /> <span style={{ textDecoration: 'line-through' }}>Advanced Analytics Dashboard</span></>
                     )}
                   </li>
-                  <li style={{ opacity: features.developerApi || features.apiAccess ? 1 : 0.5 }}>
-                    {features.developerApi || features.apiAccess ? (
+                  <li style={{ opacity: features.developerApi || features.apiKeys ? 1 : 0.5 }}>
+                    {features.developerApi || features.apiKeys ? (
                       <><FaCheck style={{ color: '#1677FF' }} /> Developer API &amp; Webhooks</>
                     ) : (
                       <><FaTimes style={{ color: '#ef4444' }} /> <span style={{ textDecoration: 'line-through' }}>Developer API &amp; Webhooks</span></>

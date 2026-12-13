@@ -152,6 +152,7 @@ describe('self-signup preview', () => {
     jest.spyOn(Admin, 'findById').mockResolvedValueOnce({
       _id: 'merchant-starter',
       role: 'admin',
+      isActive: true,
       selfSignupTrial: false,
       subscriptionStatus: 'active',
       subscriptionPlan: 'starter',
@@ -168,6 +169,7 @@ describe('self-signup preview', () => {
     jest.spyOn(Admin, 'findById').mockResolvedValueOnce({
       _id: 'merchant-growth',
       role: 'admin',
+      isActive: true,
       selfSignupTrial: false,
       subscriptionStatus: 'active',
       subscriptionPlan: 'growth',
@@ -180,6 +182,7 @@ describe('self-signup preview', () => {
     jest.spyOn(Admin, 'findById').mockResolvedValueOnce({
       _id: 'merchant-premium',
       role: 'admin',
+      isActive: true,
       selfSignupTrial: false,
       subscriptionStatus: 'active',
       subscriptionPlan: 'premium',

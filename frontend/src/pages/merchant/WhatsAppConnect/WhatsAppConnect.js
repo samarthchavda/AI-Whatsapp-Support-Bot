@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { FaWhatsapp, FaInfoCircle, FaCode, FaLaptop, FaCopy, FaChevronDown, FaChevronUp, FaExternalLinkAlt } from 'react-icons/fa';
 import WhatsAppCloudPanel from './WhatsAppCloudPanel';
+import { getConnectedWidgetPhone, normalizeWidgetPhone } from './widgetPhone';
 import './WhatsAppConnect.css';
 
 const BASE_URL = process.env.REACT_APP_API_URL?.replace('/api', '') || (window.location.hostname === 'localhost' ? 'http://localhost:5001' : window.location.origin);
@@ -343,7 +344,7 @@ function WhatsAppConnect() {
   const [historySyncError, setHistorySyncError] = useState('');
 
   // Widget Customizer States
-  const [widgetPhone, setWidgetPhone] = useState('');
+  const [widgetPhoneInput, setWidgetPhone] = useState(null);
   const [widgetText, setWidgetText] = useState('Chat with us');
   const [widgetMessage, setWidgetMessage] = useState('Hi! I have a question about my order.');
   const [widgetColor, setWidgetColor] = useState('#25d366');
@@ -357,13 +358,13 @@ function WhatsAppConnect() {
   const [copiedVerifyToken, setCopiedVerifyToken] = useState(false);
   const [copiedWidgetCode, setCopiedWidgetCode] = useState(false);
 
-  // Sync widgetPhone when cloud status resolves
-  useEffect(() => {
-    if (cloudStatus?.phoneNumber && !widgetPhone) {
-      const cleanPhone = cloudStatus.phoneNumber.replace(/\D/g, '');
-      setWidgetPhone(cleanPhone);
-    }
-  }, [cloudStatus, widgetPhone]);
+  const connectedWidgetPhone = getConnectedWidgetPhone(cloudStatus);
+  const widgetPhone = widgetPhoneInput ?? connectedWidgetPhone;
+  const normalizedWidgetPhone = normalizeWidgetPhone(widgetPhone);
+  const validWidgetPhone = normalizedWidgetPhone && !(cloudStatus?.connections || []).some(
+    (connection) => String(connection.phoneNumberId) === normalizedWidgetPhone
+  );
+  const [widgetCopyError, setWidgetCopyError] = useState('');
 
   const hexToRgb = (hex) => {
     const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i;
@@ -373,8 +374,9 @@ function WhatsAppConnect() {
   };
 
   const generateSnippet = () => {
-    const cleanPhone = widgetPhone.replace(/\D/g, '');
+    const cleanPhone = validWidgetPhone ? normalizedWidgetPhone : '';
     const encodedMessage = encodeURIComponent(widgetMessage);
+    const label = widgetText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const alignment = widgetPosition === 'right' ? 'right: 24px;' : 'left: 24px;';
 
     const pulseStyle = widgetPulse ? `\n  <style>
@@ -405,7 +407,7 @@ function WhatsAppConnect() {
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
       <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.517 2.266 2.27 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.455L0 24zm6.59-4.846c1.6.95 3.188 1.449 4.825 1.451 5.436 0 9.86-4.37 9.864-9.799.002-2.63-1.023-5.101-2.885-6.968C16.48 1.97 14.007 1.05 11.472 1.054c-5.44 0-9.866 4.372-9.87 9.802 0 1.954.512 3.86 1.482 5.56l-.98 3.58 3.687-.962zm13.013-7.87c-.302-.15-1.788-.882-2.056-.979-.268-.097-.463-.146-.658.146-.195.293-.755.95-.926 1.146-.171.195-.341.219-.643.069-.302-.15-1.272-.469-2.423-1.496-.895-.798-1.5-1.784-1.676-2.083-.176-.3-.019-.462.132-.611.135-.134.302-.352.453-.527.151-.176.201-.3.302-.5.101-.2.05-.376-.025-.526-.075-.15-.658-1.586-.902-2.171-.237-.57-.48-.492-.658-.501-.17-.008-.365-.01-.56-.01-.195 0-.512.073-.78.365-.268.293-1.024 1.001-1.024 2.44 0 1.439 1.047 2.827 1.193 3.023.146.195 2.059 3.146 4.99 4.417.697.302 1.242.483 1.666.617.701.223 1.34.192 1.844.117.561-.083 1.787-.732 2.039-1.439.252-.707.252-1.316.177-1.439-.075-.123-.268-.196-.57-.346z"/>
     </svg>
-    <span>${widgetText}</span>
+    <span>${label}</span>
   </a>
 </div>
 <!-- End of WhatsApp Chat Widget -->`;
@@ -675,18 +677,20 @@ function WhatsAppConnect() {
 
               {/* Phone number */}
               <div style={{ display: 'grid', gap: '6px' }}>
-                <label style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)' }}>
+                <label htmlFor="widget-phone" style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)' }}>
                   WhatsApp Phone Number
                 </label>
                 <div style={{ position: 'relative' }}>
                   <input
-                    type="text"
+                    id="widget-phone"
+                    type="tel"
+                    aria-invalid={Boolean(widgetPhone && !validWidgetPhone)}
                     placeholder="e.g. 15551234567 (with country code)"
                     value={widgetPhone}
                     onChange={(e) => setWidgetPhone(e.target.value)}
                     style={{
                       width: '100%',
-                      padding: cloudStatus?.phoneNumber ? '10px 115px 10px 12px' : '10px 12px',
+                      padding: connectedWidgetPhone ? '10px 115px 10px 12px' : '10px 12px',
                       borderRadius: '8px',
                       border: '1px solid #d1d5db',
                       fontSize: '14px',
@@ -694,10 +698,10 @@ function WhatsAppConnect() {
                       boxSizing: 'border-box'
                     }}
                   />
-                  {cloudStatus?.phoneNumber && (
+                  {connectedWidgetPhone && (
                     <button
                       type="button"
-                      onClick={() => setWidgetPhone(cloudStatus.phoneNumber.replace(/\D/g, ''))}
+                      onClick={() => setWidgetPhone(null)}
                       style={{
                         position: 'absolute',
                         right: '8px',
@@ -718,7 +722,7 @@ function WhatsAppConnect() {
                   )}
                 </div>
                 <span style={{ fontSize: '11px', color: '#6b7280' }}>
-                  Include country code without any plus (+), dashes (-) or spaces.
+                  {widgetPhone && !validWidgetPhone ? 'Enter a valid WhatsApp phone number with its country code.' : 'Include the country code, for example +91 for India.'}
                 </span>
               </div>
 
@@ -1013,10 +1017,16 @@ function WhatsAppConnect() {
                   <FaCode style={{ color: '#6366f1' }} /> HTML / CSS Widget Code
                 </h4>
                 <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(generateSnippet());
-                    setCopiedWidgetCode(true);
-                    setTimeout(() => setCopiedWidgetCode(false), 2000);
+                  disabled={!validWidgetPhone}
+                  onClick={async () => {
+                    setWidgetCopyError('');
+                    try {
+                      await navigator.clipboard.writeText(generateSnippet());
+                      setCopiedWidgetCode(true);
+                      setTimeout(() => setCopiedWidgetCode(false), 2000);
+                    } catch {
+                      setWidgetCopyError('Could not copy the snippet. Select the code and copy it manually.');
+                    }
                   }}
                   style={{
                     display: 'flex',
@@ -1039,9 +1049,11 @@ function WhatsAppConnect() {
                 </button>
               </div>
 
+              {widgetCopyError && <p role="alert">{widgetCopyError}</p>}
               <textarea
                 readOnly
-                value={generateSnippet()}
+                aria-label="WhatsApp widget snippet"
+                value={validWidgetPhone ? generateSnippet() : ''}
                 rows={10}
                 style={{
                   width: '100%',

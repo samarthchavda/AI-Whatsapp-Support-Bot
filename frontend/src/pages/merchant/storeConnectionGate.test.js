@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Products from './Products/Products';
 import AbandonedCarts from './AbandonedCarts/AbandonedCarts';
-import api, { getAbandonedCarts, getAbandonedCartStats } from '../../services/api';
+import api, { getAbandonedCarts, getAbandonedCartStats, getWhatsAppStatus } from '../../services/api';
 import { fetchStoreConnections } from '../../services/storeConnections';
 
 jest.mock('../../services/api', () => ({
@@ -12,6 +12,7 @@ jest.mock('../../services/api', () => ({
   default: { get: jest.fn(), post: jest.fn() },
   getAbandonedCarts: jest.fn(),
   getAbandonedCartStats: jest.fn(),
+  getWhatsAppStatus: jest.fn(() => Promise.resolve({ data: { connections: [] } })),
   sendAbandonedCartReminder: jest.fn()
 }));
 jest.mock('../../services/storeConnections', () => ({ fetchStoreConnections: jest.fn() }));
@@ -20,6 +21,7 @@ const renderPage = (page) => render(<MemoryRouter future={{ v7_startTransition: 
 
 beforeEach(() => {
   jest.clearAllMocks();
+  getWhatsAppStatus.mockResolvedValue({ data: { connections: [] } });
   localStorage.clear();
 });
 

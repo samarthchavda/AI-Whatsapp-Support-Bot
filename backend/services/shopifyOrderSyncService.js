@@ -5,35 +5,9 @@ const Customer = require('../models/Customer');
 const Counter = require('../models/Counter');
 const webhookService = require('./webhookService');
 const { getNextOrderId } = require('./orderIdService');
+const { getShopifyDomain, getShopifyAccessToken } = require('./shopifyAdminAccess');
 
 class ShopifyOrderSyncService {
-  normalizeShopDomain(storeUrl) {
-    if (!storeUrl) return null;
-
-    let cleanUrl = storeUrl.trim();
-    if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
-      cleanUrl = 'https://' + cleanUrl;
-    }
-
-    try {
-      const parsed = new URL(cleanUrl);
-      let hostname = parsed.hostname.replace(/^www\./i, '').toLowerCase();
-
-      // Check if it's admin.shopify.com format: admin.shopify.com/store/STORE_NAME
-      if (hostname === 'admin.shopify.com') {
-        const parts = parsed.pathname.split('/');
-        const storeIndex = parts.indexOf('store');
-        if (storeIndex !== -1 && parts[storeIndex + 1]) {
-          return `${parts[storeIndex + 1].toLowerCase()}.myshopify.com`;
-        }
-      }
-
-      return hostname;
-    } catch (error) {
-      return cleanUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
-    }
-  }
-
   buildOrdersEndpoint(shopDomain, apiVersion = process.env.SHOPIFY_API_VERSION || '2024-07', pageInfo = null) {
     const baseUrl = `https://${shopDomain}/admin/api/${apiVersion}/orders.json`;
     if (pageInfo) {
@@ -58,28 +32,10 @@ class ShopifyOrderSyncService {
   }
 
   async fetchAllOrders(integration) {
-    const shopDomain = this.normalizeShopDomain(integration.storeUrl);
-
-    if (!shopDomain) {
-      const error = new Error('Invalid Shopify store URL');
-      error.status = 400;
-      throw error;
-    }
-
-    if (!shopDomain.includes('myshopify.com')) {
-      const error = new Error('Shopify sync requires the store URL to be the *.myshopify.com domain');
-      error.status = 400;
-      throw error;
-    }
-
-    if (!integration.apiKey) {
-      const error = new Error('Missing Shopify access token/api key');
-      error.status = 400;
-      throw error;
-    }
+    const shopDomain = getShopifyDomain(integration.storeUrl);
 
     const headers = {
-      'X-Shopify-Access-Token': integration.apiKey,
+      'X-Shopify-Access-Token': await getShopifyAccessToken(integration, shopDomain),
       'Content-Type': 'application/json'
     };
 
@@ -97,7 +53,7 @@ class ShopifyOrderSyncService {
       const endpoint = this.buildOrdersEndpoint(shopDomain, process.env.SHOPIFY_API_VERSION || '2024-07', pageInfo);
       let response;
       try {
-        response = await axios.get(endpoint, { headers, timeout: 30000 });
+        response = await axios.get(endpoint, { headers, timeout: 30000, maxRedirects: 0 });
       } catch (error) {
         const status = error.response?.status;
         const shopifyMessage = error.response?.data?.errors || error.response?.data?.error || error.message;

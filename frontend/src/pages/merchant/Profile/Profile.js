@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { updateAdminProfile, getAdminProfile, changeAdminPassword } from '../../../services/api';
 import { COUNTRIES, detectCountryFromPhone } from '../../../utils/countryCatalog';
+import { useOptionalEffectiveAccess } from '../../../context/EffectiveAccessContext';
+import { useRequiredPlanName } from '../../../utils/planRequirements';
 import {
   FaUser,
   FaStore,
@@ -39,6 +41,9 @@ const MERCHANT_EDITABLE_FIELDS = [
 const SUPER_ADMIN_EDITABLE_FIELDS = ['name', 'timezone'];
 
 function Profile({ admin, onUpdateAdmin }) {
+  const access = useOptionalEffectiveAccess();
+  const canBrand = access?.features?.customBranding === true;
+  const brandingPlan = useRequiredPlanName('customBranding', null, !canBrand && !access?.loading && admin?.role !== 'super_admin');
   const onUpdateAdminRef = useRef(onUpdateAdmin);
   onUpdateAdminRef.current = onUpdateAdmin;
 
@@ -756,14 +761,14 @@ function Profile({ admin, onUpdateAdmin }) {
                 <h3>Custom Branding (White-Labeling)</h3>
               </div>
 
-              {!(plan === 'enterprise' || plan === 'custom') ? (
+              {!canBrand ? (
                 <div className="branding-locked-overlay">
                   <div className="locked-content">
                     <span className="lock-icon"><FaLock /></span>
-                    <h4>Scale Plan Feature Only</h4>
-                    <p>Upgrade your subscription to replace Kwickbot branding with your own brand name and logo.</p>
-                    <Link to="/dashboard/billing" className="btn-upgrade-branding">
-                      Upgrade Subscription Plan
+                    <h4>{brandingPlan ? `Available on ${brandingPlan}` : 'Custom branding requires an eligible plan'}</h4>
+                    <p>{brandingPlan ? 'Choose this plan to use your own brand name and logo.' : 'Contact support for custom branding options.'}</p>
+                    <Link to={brandingPlan ? '/dashboard/billing' : '/dashboard/support'} className="btn-upgrade-branding">
+                      {brandingPlan ? 'View Plans' : 'Contact support'}
                     </Link>
                   </div>
                 </div>

@@ -85,12 +85,12 @@ function MetaCostTracker({ admin }) {
   }, [load]);
 
   const source = analytics?.source;
+  const connected = Boolean(admin?.whatsappConnected || admin?.whatsappConnections?.some(connection => connection.isActive !== false));
+  const billingConnectionUnavailable = source === 'not_connected' ? connected : source === 'unavailable' && !analytics?.wabaId;
   const categories = analytics?.categories || {};
-  const freeTier = analytics?.freeTier;
   const rateCard = analytics?.countryRateCard || null;
   const activeCountryCode = selectedCountry || rateCard?.countryCode || admin?.country || 'IN';
   const activeCountryInfo = getCountryInfo(activeCountryCode);
-  const progress = freeTier?.used != null && freeTier?.limit ? Math.min(100, Math.round((freeTier.used / freeTier.limit) * 100)) : 0;
   const periodLabel = periods.find((item) => item.value === period)?.label || 'This month';
   const metaBillingUrl = analytics?.metaBillingUrl || (analytics?.wabaId
     ? `https://business.facebook.com/latest/billing_hub/accounts/?asset_id=${analytics.wabaId}`
@@ -171,9 +171,9 @@ function MetaCostTracker({ admin }) {
               <span><FaShippingFast /> Utility</span>
               <strong>{formatRate(rateCard.rates?.utility, rateCard.currency)}</strong>
               {rateCard.currency !== 'USD' && rateCard.usdRates?.utility != null ? (
-                <small>≈ {formatRate(rateCard.usdRates.utility, 'USD')} · Free in 24h</small>
+                <small>≈ {formatRate(rateCard.usdRates.utility, 'USD')} / msg</small>
               ) : (
-                <small>Free inside 24h window</small>
+                <small>Per delivered message</small>
               )}
             </div>
             <div className="meta-rate-item">
@@ -185,8 +185,8 @@ function MetaCostTracker({ admin }) {
             </div>
             <div className="meta-rate-item">
               <span><FaHeadset /> Service</span>
-              <strong>{formatRate(rateCard.rates?.service, rateCard.currency)}</strong>
-              <small>Free customer-service window</small>
+              <strong><a href="https://whatsappbusiness.com/resources/faq/" target="_blank" rel="noopener noreferrer">Meta pricing</a></strong>
+              <small>First 1,000 free per number monthly</small>
             </div>
           </div>
         </div>
@@ -205,7 +205,7 @@ function MetaCostTracker({ admin }) {
         </div>
       )}
 
-      {!loading && !error && source === 'not_connected' && (
+      {!loading && !error && source === 'not_connected' && !connected && (
         <div className="meta-cost-state">
           <FaCreditCard />
           <h3>Connect WhatsApp to see live messaging charges</h3>
@@ -214,7 +214,15 @@ function MetaCostTracker({ admin }) {
         </div>
       )}
 
-      {!loading && !error && analytics && source !== 'not_connected' && (
+      {!loading && !error && billingConnectionUnavailable && (
+        <div className="meta-cost-state" role="status">
+          <h3>Meta billing data unavailable</h3>
+          <p>WhatsApp is connected. Check messaging charges in Meta Business Suite.</p>
+          <a href={metaBillingUrl} target="_blank" rel="noopener noreferrer">Open Meta billing</a>
+        </div>
+      )}
+
+      {!loading && !error && analytics && source !== 'not_connected' && !billingConnectionUnavailable && (
         <>
           <div className="meta-cost-source">
             <span className="meta-cost-source-pill">
@@ -237,6 +245,15 @@ function MetaCostTracker({ admin }) {
             <span className="meta-cost-source-period">· {periodLabel} (UTC)</span>
           </div>
 
+          {period === 'this_month' && analytics.freeTier?.used != null && analytics.freeTier?.limit > 0 && (
+            <div className="meta-cost-allowance">
+              <strong>{count(analytics.freeTier.used)} / {count(analytics.freeTier.limit)} free service messages recorded by Meta this month</strong>
+              <div className="meta-cost-track" role="progressbar" aria-label="Free service message allowance"
+                aria-valuemin={0} aria-valuemax={analytics.freeTier.limit} aria-valuenow={Math.min(analytics.freeTier.used, analytics.freeTier.limit)}>
+                <span style={{ width: `${Math.min(100, analytics.freeTier.used / analytics.freeTier.limit * 100)}%` }} />
+              </div>
+            </div>
+          )}
           <div className="meta-cost-metrics">
             <div className="meta-cost-metric primary">
               <FaCreditCard />
@@ -264,28 +281,7 @@ function MetaCostTracker({ admin }) {
             </div>
           </div>
 
-          {freeTier && (
-            <div className="meta-cost-allowance">
-              <div>
-                <strong>
-                  {freeTier.used == null
-                    ? '0 / 1,000 free service messages used this month'
-                    : `${count(freeTier.used)} / ${count(freeTier.limit || 1000)} free service messages used this month`}
-                </strong>
-                <span>
-                  Meta allows 1,000 free service messages per connected phone number each month; subsequent delivered service messages may be charged.
-                </span>
-              </div>
-              {freeTier.used != null && (
-                <div className="meta-cost-track" role="progressbar" aria-label="Free service message allowance" aria-valuenow={freeTier.used} aria-valuemin={0} aria-valuemax={freeTier.limit || 1000}>
-                  <span style={{ width: `${progress}%` }} />
-                </div>
-              )}
-              {freeTier.phones?.length > 1 && (
-                <small>Across {freeTier.phones.length} business numbers. Allowance is separate for each number.</small>
-              )}
-            </div>
-          )}
+
 
           {Array.isArray(analytics.countryBreakdown) && analytics.countryBreakdown.length > 0 && (
             <div className="meta-cost-breakdown">

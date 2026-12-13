@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { getOrders, updateOrder } from '../../../services/api';
 import { FaUpload, FaPlus, FaBox, FaTimes, FaBroadcastTower, FaLock } from 'react-icons/fa';
 import { useOptionalEffectiveAccess } from '../../../context/EffectiveAccessContext';
@@ -36,6 +37,8 @@ const formatCurrency = (amount, currencyCode) => {
 };
 
 function Orders({ admin }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedSearch = searchParams.get('search');
   const { isPreviewSandbox } = useOptionalEffectiveAccess() || {};
   const plan = (admin?.subscriptionPlan || JSON.parse(localStorage.getItem('admin') || '{}')?.subscriptionPlan || 'starter').toLowerCase();
   const [orders, setOrders] = useState([]);
@@ -56,13 +59,14 @@ function Orders({ admin }) {
   useEffect(() => {
     setPage(1);
     fetchOrders(1);
-  }, [filters.status]);
+  }, [filters.status, linkedSearch]);
 
   const fetchOrders = async (currentPage = page) => {
     try {
       setLoading(true);
       const params = { page: currentPage, limit: 10 };
       if (filters.status) params.status = filters.status;
+      if (linkedSearch) params.search = linkedSearch;
 
       const response = await getOrders(params);
       setOrders(response.data.orders);
@@ -578,6 +582,11 @@ Bob Johnson,+1234567892,bob@example.com,Standard Item,3,149.99,shipped`;
       <div className="orders-table-card">
         <div className="table-header">
           <h2><FaBox style={{ marginRight: '10px', color: 'var(--accent)' }} />All Orders ({orders.length})</h2>
+          {linkedSearch && <button type="button" className="btn btn-secondary" onClick={() => {
+            const next = new URLSearchParams(searchParams);
+            next.delete('search');
+            setSearchParams(next);
+          }}>Clear order search</button>}
         </div>
         <div className="table-wrapper">
           {loading ? (

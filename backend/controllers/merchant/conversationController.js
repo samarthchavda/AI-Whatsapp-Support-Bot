@@ -195,8 +195,16 @@ exports.getAllConversations = async (req, res) => {
       query.escalated = escalated === 'true';
     }
 
+    const search = String(req.query.search || '').trim().slice(0, 80);
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      query.$or = ['customerName', 'customerPhone'].map((field) => ({ [field]: { $regex: escaped, $options: 'i' } }));
+    }
+
+    const listQuery = Conversation.find(query);
+    if (search) listQuery.select('customerName customerPhone updatedAt');
     const [conversations, count] = await Promise.all([
-      Conversation.find(query)
+      listQuery
         .sort({ updatedAt: -1 })
         .limit(limit * 1)
         .skip((page - 1) * limit)

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { FaPaperPlane, FaRobot, FaUser, FaCircle, FaSearch, FaPhone, FaCommentDots, FaPaperclip, FaSmile, FaDownload, FaFileAlt, FaTimes, FaSync, FaImage, FaVideo, FaVolumeUp, FaExclamationCircle } from 'react-icons/fa';
 import io from 'socket.io-client';
+import { useLocation } from 'react-router-dom';
 import api from '../../../services/api';
 import { getConversations, getConversationById, getConversationsByPhone, sendConversationMessage, updateConversation, syncChatHistory, reactToConversationMessage } from '../../../services/api';
 import './LiveChat.css';
@@ -138,6 +139,9 @@ function MessageMedia({ conversationId, message }) {
 }
 
 function LiveChat() {
+  const location = useLocation();
+  const linkedId = new URLSearchParams(location.search).get('conversation');
+  const handledLink = useRef(null);
   const [conversations, setConversations] = useState([]);
   const [selectedConversation, setSelectedConversation] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -173,8 +177,21 @@ function LiveChat() {
       const sorted = [...list].sort(
         (a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt)
       );
+      let linkedConversation;
+      if (linkedId && handledLink.current !== location.key) {
+        handledLink.current = location.key;
+        linkedConversation = sorted.find((item) => item._id === linkedId);
+        if (!linkedConversation) {
+          const linked = await getConversationById(linkedId).catch(() => null);
+          if (linked?.data?._id) {
+            linkedConversation = linked.data;
+            sorted.unshift(linkedConversation);
+          }
+        }
+      }
       setConversations(sorted);
       setSelectedConversation((prev) => {
+        if (linkedConversation) return linkedConversation;
         if (prev) {
           return sorted.find((c) => c._id === prev._id) || sorted[0] || null;
         }
@@ -185,7 +202,7 @@ function LiveChat() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [linkedId, location.key]);
 
   const fetchMessages = useCallback(async (target) => {
     if (!target) return;

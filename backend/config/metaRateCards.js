@@ -2,9 +2,9 @@
  * Country-Wise Meta WhatsApp Cloud API Indicative Per-Message Rate Cards
  * Reflects Meta's per-delivered-message pricing model across categories:
  * - Marketing
- * - Utility (note: free inside 24h customer service window since Apr 2025)
+ * - Utility
  * - Authentication
- * - Service (free inside 24h customer service window; 1,000 free/mo tier tracked)
+ * Service overage rates are published by Meta and are not estimated by this card.
  *
  * Used to display automatic country-specific Meta rate guides on the merchant Dashboard.
  * Live billing analytics always prioritize actual Meta Graph API `COST` and `currency`.
@@ -74,15 +74,14 @@ function getMetaRateCardForCountry(countryCode) {
       marketing: rates.marketing,
       utility: rates.utility,
       authentication: rates.authentication,
-      service: rates.service
+      service: null
     },
-    usdRates: rates.usd || {
+    usdRates: { ...(rates.usd || {
       marketing: rates.marketing,
       utility: rates.utility,
       authentication: rates.authentication,
-      service: rates.service
-    },
-    serviceWindowNote: 'Customer Service replies within 24 hours are free; Utility templates sent inside an active 24h service window are also free.'
+    }), service: null },
+    serviceWindowNote: 'The first 1,000 service messages per business number are free each month. Meta charges for delivered service messages above that allowance.'
   };
 }
 

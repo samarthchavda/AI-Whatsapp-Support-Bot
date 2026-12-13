@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { getAbandonedCarts, getAbandonedCartStats, sendAbandonedCartReminder } from '../../../services/api';
+import { getAbandonedCarts, getAbandonedCartStats, sendAbandonedCartReminder, getWhatsAppStatus } from '../../../services/api';
 import { fetchStoreConnections } from '../../../services/storeConnections';
 import { FaShoppingCart, FaCheckCircle, FaPaperPlane, FaClock, FaSearch, FaExternalLinkAlt } from 'react-icons/fa';
 import './AbandonedCarts.css';
@@ -45,6 +45,7 @@ function AbandonedCarts({ admin }) {
   const [connectionStatus, setConnectionStatus] = useState('checking');
   const [connectionError, setConnectionError] = useState('');
   const [hasWooCommerce, setHasWooCommerce] = useState(false);
+  const [whatsAppConnected, setWhatsAppConnected] = useState(null);
 
   const [filters, setFilters] = useState({
     status: '',
@@ -58,6 +59,15 @@ function AbandonedCarts({ admin }) {
   const [totalCount, setTotalCount] = useState(0);
 
   const storeCurrency = admin?.storeCurrency || 'USD';
+
+  useEffect(() => {
+    if (connectionStatus !== 'ready') return;
+    let active = true;
+    getWhatsAppStatus().then(({ data }) => {
+      if (active) setWhatsAppConnected(Boolean(data.connections?.some(connection => connection.isActive !== false) || data.isConnected));
+    }).catch(() => { if (active) setWhatsAppConnected(false); });
+    return () => { active = false; };
+  }, [connectionStatus]);
 
   // Debounce search input
   useEffect(() => {
@@ -161,6 +171,7 @@ function AbandonedCarts({ admin }) {
   };
 
   const handleSendReminder = async (id) => {
+    if (!whatsAppConnected) return;
     const cart = carts.find(item => item._id === id);
     if (!cart?.customerPhone || !cart?.checkoutUrl) {
       setReminderError('A customer phone number and checkout link are required before sending a recovery reminder.');
@@ -401,6 +412,9 @@ function AbandonedCarts({ admin }) {
 
       {/* Carts Table */}
       {reminderError && <p role="alert" className="error-state">{reminderError}</p>}
+      {connectionStatus === 'ready' && whatsAppConnected === false && (
+        <p className="store-page-note"><Link to="/dashboard/whatsapp-connect">Check your WhatsApp connection</Link> to send recovery reminders.</p>
+      )}
       <div className="table-wrapper glassmorphism-card">
         {loading ? (
           <div className="loading-state">
@@ -485,8 +499,8 @@ function AbandonedCarts({ admin }) {
                       {cart.status !== 'recovered' && (
                         <button
                           onClick={() => handleSendReminder(cart._id)}
-                          disabled={sendingReminderId === cart._id || !cart.customerPhone || !cart.checkoutUrl}
-                          title={!cart.customerPhone || !cart.checkoutUrl ? 'Customer phone and checkout link are required' : 'Send recovery reminder'}
+                          disabled={!whatsAppConnected || sendingReminderId === cart._id || !cart.customerPhone || !cart.checkoutUrl}
+                          title={whatsAppConnected === null ? 'Checking WhatsApp connection' : !whatsAppConnected ? 'Connect WhatsApp to send reminders' : !cart.customerPhone || !cart.checkoutUrl ? 'Customer phone and checkout link are required' : 'Send recovery reminder'}
                           className="btn-action btn-send-reminder"
                         >
                           {sendingReminderId === cart._id ? 'Sending...' : 'Send Reminder'}

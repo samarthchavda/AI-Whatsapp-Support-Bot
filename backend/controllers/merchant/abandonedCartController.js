@@ -114,6 +114,11 @@ exports.sendManualReminder = async (req, res) => {
       return res.status(409).json({ success: false, error: 'Shopify has not provided a checkout recovery link for this cart yet.' });
     }
 
+    const { getDefaultSendingWhatsappCredentials } = require('../../services/whatsappConnectionLimit');
+    if (!getDefaultSendingWhatsappCredentials(req.admin)) {
+      return res.status(409).json({ success: false, code: 'WHATSAPP_CONNECTION_REQUIRED', error: 'Connect a WhatsApp number before sending a recovery reminder.' });
+    }
+
     console.log(`📱 Triggering manual cart recovery reminder for ${cart.customerPhone}`);
     const result = await webhookService.sendCartRecoveryMessage(cart);
 

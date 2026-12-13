@@ -84,9 +84,10 @@ describe('WhatsApp disconnect', () => {
       subscriptionPlan: 'starter',
       whatsappVerifyToken: 'verification-token',
       whatsappConnected: false,
-      whatsappPhoneNumberId: null,
+      whatsappPhoneNumberId: 'phone-a',
+      whatsappDisplayPhoneNumber: '+91 111',
       whatsappConnections: [
-        { phoneNumberId: 'phone-a', displayPhoneNumber: '+91 111', businessAccountId: 'waba-a', accessToken: 'secret-a', isActive: true },
+        { phoneNumberId: 'phone-a', businessAccountId: 'waba-a', accessToken: 'secret-a', isActive: true },
         { phoneNumberId: 'phone-b', displayPhoneNumber: '+91 222', businessAccountId: 'waba-b', accessToken: 'secret-b', isActive: true }
       ]
     });
@@ -94,8 +95,9 @@ describe('WhatsApp disconnect', () => {
     await getStatus({ admin: { _id: 'merchant-a' }, protocol: 'https', get: () => 'kwickbot.in' }, res);
 
     const payload = res.json.mock.calls[0][0];
-    expect(payload.connectionLimit).toBe(2);
+    expect(payload.connectionLimit).toBe(1);
     expect(payload.connections.map(connection => connection.phoneNumberId)).toEqual(['phone-a', 'phone-b']);
+    expect(payload.connections[0].displayPhoneNumber).toBe('+91 111');
     expect(JSON.stringify(payload.connections)).not.toContain('secret-a');
     expect(JSON.stringify(payload.connections)).not.toContain('secret-b');
   });

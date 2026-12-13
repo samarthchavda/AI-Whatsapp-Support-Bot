@@ -15,10 +15,12 @@ exports.getAllOrders = async (req, res) => {
     }
     
     if (search) {
+      const escaped = String(search).trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
-        { orderId: new RegExp(search, 'i') },
-        { customerName: new RegExp(search, 'i') },
-        { customerPhone: new RegExp(search, 'i') }
+        { orderId: new RegExp(escaped, 'i') },
+        { externalOrderNumber: new RegExp(escaped, 'i') },
+        { customerName: new RegExp(escaped, 'i') },
+        { customerPhone: new RegExp(escaped, 'i') }
       ];
     }
 

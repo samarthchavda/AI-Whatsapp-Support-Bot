@@ -223,7 +223,7 @@ function ApiDashboard() {
           <h3>API Request Logs</h3>
           <p>Real-time audit log of HTTP status codes, latency, client IP addresses, and request headers.</p>
           <span className="dev-nav-link-text">
-            View Request Logs <FaArrowRight />
+            {isDeveloperApiLocked ? `Locked · ${requiredPlan}` : 'View Request Logs'} <FaArrowRight />
           </span>
         </Link>
 
@@ -234,7 +234,7 @@ function ApiDashboard() {
           <h3>Failed Webhook Queue</h3>
           <p>Inspect undelivered webhooks, analyze HTTP response errors, and trigger manual event replays.</p>
           <span className="dev-nav-link-text">
-            Inspect Queue <FaArrowRight />
+            {isDeveloperApiLocked ? `Locked · ${requiredPlan}` : 'Inspect Queue'} <FaArrowRight />
           </span>
         </Link>
 
@@ -245,7 +245,7 @@ function ApiDashboard() {
           <h3>API Usage & Limits</h3>
           <p>Track your rate limit consumption, hourly burst volume, and monthly plan allocation.</p>
           <span className="dev-nav-link-text">
-            Analyze Usage <FaArrowRight />
+            {isDeveloperApiLocked ? `Locked · ${requiredPlan}` : 'Analyze Usage'} <FaArrowRight />
           </span>
         </Link>
       </div>

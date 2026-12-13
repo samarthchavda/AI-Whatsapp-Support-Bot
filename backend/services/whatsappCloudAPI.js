@@ -5,6 +5,7 @@ const axios = require('axios');
 const { getPoints, getConfiguredInrRates, summarize } = require('./metaCostAnalytics');
 const { resolveCountryForMerchant } = require('../utils/countryCatalog');
 const { getMetaRateCardForCountry } = require('../config/metaRateCards');
+const { getDefaultSendingWhatsappCredentials, getActiveWhatsappPhoneIds } = require('./whatsappConnectionLimit');
 
 class WhatsAppCloudAPI {
   constructor() {
@@ -28,7 +29,7 @@ class WhatsAppCloudAPI {
     if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
       throw new Error('Invalid analytics date range.');
     }
-    const fields = `currency,pricing_analytics.start(${start}).end(${end}).granularity(DAILY).metric_types(["COST","VOLUME"]).dimensions(["COUNTRY","PHONE","PRICING_CATEGORY","PRICING_TYPE"])`;
+    const fields = `name,currency,pricing_analytics.start(${start}).end(${end}).granularity(DAILY).metric_types(["COST","VOLUME"]).dimensions(["COUNTRY","PHONE","PRICING_CATEGORY","PRICING_TYPE"])`;
     const config = {
       params: { fields },
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -58,7 +59,7 @@ class WhatsAppCloudAPI {
   async getEstimatedCosts(adminId, timeRange = 'this_month') {
     const Admin = require('../models/Admin');
     const Conversation = require('../models/Conversation');
-    const admin = await Admin.findById(adminId).select('+whatsappAccessToken +whatsappBusinessAccountId +whatsappPhoneNumberId country businessPhone');
+    const admin = await Admin.findById(adminId).select('whatsappConnected whatsappAccessToken whatsappBusinessAccountId whatsappPhoneNumberId whatsappConnections country businessPhone');
     if (!admin) throw new Error('Merchant account not found.');
 
     const resolvedCountry = resolveCountryForMerchant({ country: admin.country, businessPhone: admin.businessPhone });
@@ -82,37 +83,31 @@ class WhatsAppCloudAPI {
       end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0, 23, 59, 59));
     }
 
-    const billingUrl = admin.whatsappBusinessAccountId
-      ? `https://business.facebook.com/latest/billing_hub/accounts/?asset_id=${admin.whatsappBusinessAccountId}`
+    const credentials = getDefaultSendingWhatsappCredentials(admin);
+    const businessAccountId = credentials?.businessAccountId;
+    const connected = admin.whatsappConnected || getActiveWhatsappPhoneIds(admin).size > 0;
+    const billingUrl = businessAccountId
+      ? `https://business.facebook.com/latest/billing_hub/accounts/?asset_id=${businessAccountId}`
       : 'https://business.facebook.com/latest/billing_hub/accounts';
 
     const base = {
       period: timeRange, currency: null, source: 'unavailable', totalEstimatedCost: null,
       categories: {}, dailyBreakdown: [], countryBreakdown: [],
-      freeTier: { used: 0, limit: 1000, phones: [] },
+      freeTier: null,
       localDeliveredMessages: 0, reconciliation: null, metaBillingUrl: billingUrl,
-      wabaId: admin.whatsappBusinessAccountId || null,
+      wabaId: businessAccountId || null,
       accountName: null,
       countryCode: resolvedCountry,
       countryRateCard
     };
-    if (!admin.whatsappConnected || !admin.whatsappAccessToken || !admin.whatsappBusinessAccountId) {
+    if (!connected) {
       return { ...base, source: 'not_connected', warning: 'Connect your own Meta WhatsApp Business account to see messaging charges.' };
     }
 
-    const credentials = { accessToken: admin.whatsappAccessToken, businessAccountId: admin.whatsappBusinessAccountId };
+    if (!credentials?.accessToken || !businessAccountId) {
+      return { ...base, warning: 'WhatsApp is connected. Meta billing data is unavailable for this connection. Check the account in Meta Business Suite.' };
+    }
     
-    let accountName = null;
-    try {
-      const wabaInfo = await axios.get(`https://graph.facebook.com/v20.0/${admin.whatsappBusinessAccountId}`, {
-        params: { fields: 'id,name,currency,timezone_id' },
-        headers: { Authorization: `Bearer ${admin.whatsappAccessToken}` },
-        timeout: 5000
-      });
-      accountName = wabaInfo.data?.name || null;
-    } catch (_) {}
-    base.accountName = accountName;
-
     let localDeliveredMessages = 0;
     try {
       const local = await Conversation.aggregate([
@@ -135,9 +130,9 @@ class WhatsAppCloudAPI {
       const metaCurrency = String(current?.pricing_analytics?.currency || current?.currency || '').toUpperCase() || null;
       const currency = metaCurrency;
       const inrRates = getConfiguredInrRates();
-      const result = summarize(points, { currency, inrRates, period: timeRange, localDeliveredMessages, phoneNumberId: admin.whatsappPhoneNumberId });
-      result.wabaId = admin.whatsappBusinessAccountId;
-      result.accountName = accountName;
+      const result = summarize(points, { currency, inrRates, period: timeRange, localDeliveredMessages, phoneNumberId: credentials.phoneNumberId });
+      result.wabaId = businessAccountId;
+      result.accountName = current.name || null;
       result.metaBillingUrl = billingUrl;
       result.countryCode = resolvedCountry;
       result.countryRateCard = countryRateCard;
@@ -149,16 +144,6 @@ class WhatsAppCloudAPI {
       };
       result.currencySource = metaCurrency ? 'meta' : 'unavailable';
       result.scope = 'connected_business_account';
-      if (timeRange !== 'this_month') {
-        try {
-          const monthly = await this.fetchConversationAnalytics(monthStart, now, credentials);
-          const monthSummary = summarize(getPoints(monthly), { currency, inrRates, period: 'this_month', phoneNumberId: admin.whatsappPhoneNumberId });
-          result.freeTier = monthSummary.freeTier;
-        } catch (_) {
-          result.freeTier = null;
-          result.warning = 'Monthly free-service allowance could not be loaded from Meta.';
-        }
-      }
       if (!points.length) {
         result.warning = 'Meta has not reported pricing activity for this period yet. Analytics may be delayed, or usage occurred in an earlier billing period.';
       } else if (result.source === 'unavailable') {
@@ -181,8 +166,7 @@ class WhatsAppCloudAPI {
       const isPermError = status === 401 || status === 403 || metaMsg.toLowerCase().includes('permission') || metaMsg.toLowerCase().includes('management');
       return {
         ...base, localDeliveredMessages,
-        wabaId: admin.whatsappBusinessAccountId,
-        accountName,
+        wabaId: businessAccountId,
         metaBillingUrl: billingUrl,
         warning: isPermError
           ? 'Meta requires the "whatsapp_business_management" permission on your Access Token to load live pricing analytics. Please verify permissions in Meta Developer Console.'

@@ -19,6 +19,13 @@ const renderTracker = (admin = { country: 'US' }) =>
 describe('MetaCostTracker country-wise pricing', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  test('shows unavailable billing data instead of asking an already connected merchant to reconnect', async () => {
+    getWhatsAppCostAnalytics.mockResolvedValue({ data: { data: { source: 'unavailable' } } });
+    renderTracker({ country: 'IN', whatsappConnected: true });
+    expect(await screen.findByRole('heading', { name: 'Meta billing data unavailable' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Connect WhatsApp' })).not.toBeInTheDocument();
+  });
+
   test('renders country-wise Meta messaging rates automatically for merchant country', async () => {
     getWhatsAppCostAnalytics.mockResolvedValue({
       data: {

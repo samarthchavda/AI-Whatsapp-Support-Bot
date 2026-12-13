@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { FaAddressBook, FaSearch, FaSync } from 'react-icons/fa';
 import api from '../../../services/api';
 import { hasContactSync } from '../../../utils/planNames';
@@ -8,17 +8,21 @@ import './Contacts.css';
 const hasGrowthAccess = hasContactSync;
 
 export default function Contacts({ admin }) {
+  const [params] = useSearchParams();
+  const linkedSearch = params.get('search') || '';
   const allowed = hasGrowthAccess(admin);
   const [contacts, setContacts] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(linkedSearch);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState('');
   const [error, setError] = useState('');
   const connected = Boolean(admin?.whatsappConnected || admin?.whatsappConnections?.some((item) => item.isActive !== false));
+
+  useEffect(() => { setSearch(linkedSearch); setPage(1); }, [linkedSearch]);
 
   const startSync = async () => {
     setSyncing(true);

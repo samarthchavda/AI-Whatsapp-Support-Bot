@@ -1028,9 +1028,9 @@ function Billing() {
               </tr>
               <tr className="table-row-premium">
                 <td><strong>Service</strong></td>
-                <td>First 1,000 per business number each month are free; then <a href="https://whatsappbusiness.com/products/platform-pricing/" target="_blank" rel="noopener noreferrer">Meta&apos;s current rate</a></td>
+                <td>First 1,000 per business number each month are free; then see <a href="https://whatsappbusiness.com/resources/faq/" target="_blank" rel="noopener noreferrer">Meta&apos;s pricing FAQ</a></td>
                 <td>Customer support chats started by the customer messaging first</td>
-                <td>Charged per delivered message after the free allowance</td>
+                <td>Charged per delivered message above the free allowance</td>
               </tr>
             </tbody>
           </table>

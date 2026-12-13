@@ -15,6 +15,7 @@ const Products = () => {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [syncMessage, setSyncMessage] = useState('');
+  const [syncError, setSyncError] = useState('');
   const [connections, setConnections] = useState({ shopify: null, woocommerce: null });
   const [connectionError, setConnectionError] = useState('');
   const [catalogError, setCatalogError] = useState('');
@@ -84,22 +85,25 @@ const Products = () => {
     if (!hasShopifyIntegration || syncing) return;
     try {
       setSyncing(true);
+      setSyncError('');
       setSyncMessage('Syncing Shopify catalog into AI Knowledge Base...');
       const activeConnections = await fetchStoreConnections();
       if (!activeConnections.shopify) {
         setConnections(activeConnections);
         setProducts([]);
-        setSyncMessage('Connect an active Shopify store before syncing products.');
+        setSyncMessage('');
+        setSyncError('Connect an active Shopify store before syncing products.');
         return;
       }
-      await api.post('/knowledge-base/sync-shopify-products');
-      setSyncMessage('✅ Shopify product catalog successfully synced!');
+      const { data } = await api.post('/knowledge-base/sync-shopify-products');
+      if (!data?.success) throw new Error(data?.error || 'Shopify did not confirm the catalog sync.');
+      setSyncMessage(`${data.count} Shopify ${data.count === 1 ? 'product' : 'products'} synced.`);
       await fetchData();
     } catch (err) {
-      setSyncMessage(err.response?.data?.error || 'Product sync failed. Check your Shopify connection and try again.');
+      setSyncMessage('');
+      setSyncError(err.response?.data?.error || err.message || 'Product sync failed. Check your Shopify connection and try again.');
     } finally {
       setSyncing(false);
-      setTimeout(() => setSyncMessage(''), 4000);
     }
   };
 
@@ -155,6 +159,9 @@ const Products = () => {
           {syncMessage}
         </div>
       )}
+      {syncError && <div className="sync-alert-banner" role="alert">
+        {syncError} <Link to="/dashboard/shopify">Open Store connection</Link>
+      </div>}
 
       {/* Top Metrics Cards */}
       {!loading && hasShopifyIntegration && !connectionError && !catalogError && <div className="product-metrics-grid">

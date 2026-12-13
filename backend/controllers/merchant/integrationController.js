@@ -1,6 +1,16 @@
 const Integration = require('../../models/Integration');
 const crypto = require('crypto');
 const shopifyOrderSyncService = require('../../services/shopifyOrderSyncService');
+const { getShopifyDomain, prepareShopifyCredentials } = require('../../services/shopifyAdminAccess');
+
+function serializeIntegration(integration, req) {
+  const { apiKey, shopifyClientCredentials, catalogSyncUntil, ...data } = integration.toObject();
+  return {
+    ...data,
+    shopifyAuthMode: integration.platform === 'shopify' ? (shopifyClientCredentials ? 'client_credentials' : 'token') : undefined,
+    webhookUrl: integration.getWebhookUrl(req)
+  };
+}
 
 // Get all integrations for current admin
 exports.getIntegrations = async (req, res) => {
@@ -29,10 +39,7 @@ exports.getIntegrations = async (req, res) => {
     const integrations = await Integration.find({ adminId: req.admin.id });
     
     // Add webhook URLs to response
-    const integrationsWithUrls = integrations.map(integration => ({
-      ...integration.toObject(),
-      webhookUrl: integration.getWebhookUrl(req)
-    }));
+    const integrationsWithUrls = integrations.map(integration => serializeIntegration(integration, req));
 
     res.json({
       success: true,
@@ -53,7 +60,7 @@ exports.createIntegration = async (req, res) => {
     const { platform, storeUrl, apiKey, storeName } = req.body;
 
     // Validate required fields
-    if (!platform || !storeUrl || !apiKey) {
+    if (!platform || !storeUrl || (platform !== 'shopify' && !apiKey)) {
       return res.status(400).json({
         success: false,
         error: 'Platform, store URL, and API key are required'
@@ -85,14 +92,6 @@ exports.createIntegration = async (req, res) => {
       });
     }
 
-    // Shopify specific validation
-    if (platform === 'shopify' && apiKey.trim().startsWith('shpss_')) {
-      return res.status(400).json({
-        success: false,
-        error: 'Invalid Shopify token: The provided token starts with "shpss_", which is a Shopify API Secret Key. Please enter the Admin API Access Token (which starts with "shpat_") instead. You can find this token under Shopify Admin → Apps → Develop apps.'
-      });
-    }
-
     // Check if integration already exists for this platform
     const existingIntegration = await Integration.findOne({
       adminId: req.admin.id,
@@ -121,12 +120,12 @@ exports.createIntegration = async (req, res) => {
       }
     }
 
-    // Create new integration
+    const credentials = platform === 'shopify' ? await prepareShopifyCredentials(storeUrl, req.body) : { apiKey };
     const integration = new Integration({
       adminId: req.admin.id,
       platform,
       storeUrl,
-      apiKey,
+      ...credentials,
       metadata: {
         storeName: storeName || storeUrl
       }
@@ -183,16 +182,15 @@ exports.createIntegration = async (req, res) => {
       success: true,
       message: 'Integration created successfully',
       data: {
-        ...integration.toObject(),
-        webhookUrl: integration.getWebhookUrl(req),
+        ...serializeIntegration(integration, req),
         syncSummary
       }
     });
   } catch (error) {
-    console.error('Error creating integration:', error);
-    res.status(500).json({
+    console.error('Error creating integration:', error.message);
+    res.status(error.status || 500).json({
       success: false,
-      error: 'Failed to create integration'
+      error: error.status ? error.message : 'Failed to create integration'
     });
   }
 };
@@ -215,17 +213,18 @@ exports.updateIntegration = async (req, res) => {
       });
     }
 
-    // Update fields
-    if (storeUrl) integration.storeUrl = storeUrl;
-    if (apiKey) {
-      if (integration.platform === 'shopify' && apiKey.trim().startsWith('shpss_')) {
-        return res.status(400).json({
-          success: false,
-          error: 'Invalid Shopify token: The provided token starts with "shpss_", which is a Shopify API Secret Key. Please enter the Admin API Access Token (which starts with "shpat_") instead. You can find this token under Shopify Admin → Apps → Develop apps.'
-        });
+    const nextStoreUrl = storeUrl || integration.storeUrl;
+    if (integration.platform === 'shopify') {
+      if (apiKey || req.body.shopifyClientId || req.body.shopifyClientSecret) {
+        const credentials = await prepareShopifyCredentials(nextStoreUrl, req.body);
+        integration.set(credentials);
+      } else if (storeUrl && getShopifyDomain(storeUrl) !== getShopifyDomain(integration.storeUrl)) {
+        return res.status(400).json({ success: false, error: 'New Shopify credentials are required when changing the store address.' });
       }
+    } else if (apiKey) {
       integration.apiKey = apiKey;
     }
+    if (storeUrl) integration.storeUrl = storeUrl;
     if (typeof isActive !== 'undefined') integration.isActive = isActive;
     if (storeName) integration.metadata.storeName = storeName;
 
@@ -275,16 +274,15 @@ exports.updateIntegration = async (req, res) => {
       success: true,
       message: 'Integration updated successfully',
       data: {
-        ...integration.toObject(),
-        webhookUrl: integration.getWebhookUrl(req),
+        ...serializeIntegration(integration, req),
         syncSummary
       }
     });
   } catch (error) {
-    console.error('Error updating integration:', error);
-    res.status(500).json({
+    console.error('Error updating integration:', error.message);
+    res.status(error.status || 500).json({
       success: false,
-      error: 'Failed to update integration'
+      error: error.status ? error.message : 'Failed to update integration'
     });
   }
 };
@@ -354,8 +352,7 @@ exports.regenerateWebhookSecret = async (req, res) => {
       success: true,
       message: 'Webhook secret regenerated successfully',
       data: {
-        ...integration.toObject(),
-        webhookUrl: integration.getWebhookUrl(req)
+        ...serializeIntegration(integration, req)
       }
     });
   } catch (error) {

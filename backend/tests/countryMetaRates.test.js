@@ -35,7 +35,8 @@ describe('Country Detection & Country-Wise Meta Rate Cards', () => {
     const inCard = getMetaRateCardForCountry('IN');
     expect(inCard.currency).toBe('INR');
     expect(inCard.rates.marketing).toBeGreaterThan(0);
-    expect(inCard.rates.service).toBe(0);
+    expect(inCard.rates.service).toBeNull();
+    expect(inCard.serviceWindowNote).toMatch(/1,000 service messages per business number/);
 
     const usCard = getMetaRateCardForCountry('US');
     expect(usCard.currency).toBe('USD');

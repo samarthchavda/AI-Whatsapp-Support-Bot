@@ -526,86 +526,27 @@ exports.ingestURL = async (req, res) => {
  * Sync active Shopify products into Knowledge Base
  */
 exports.syncShopifyProducts = async (req, res) => {
+  const Integration = require('../../models/Integration');
+  let integration;
+  let lockUntil;
   try {
     const adminId = req.admin._id;
-    const Integration = require('../../models/Integration');
-    const axios = require('axios');
-
-    // Find active shopify integration
-    const integration = await Integration.findOne({ adminId, platform: 'shopify', isActive: true });
-    if (!integration || !integration.apiKey || !integration.storeUrl) {
-      return res.status(400).json({
-        success: false,
-        error: 'No active Shopify store connected. Please connect your Shopify store in Integrations.'
-      });
+    const { fetchShopifyCatalog } = require('../../services/shopifyCatalog');
+    const KnowledgeChunk = require('../../models/KnowledgeBaseChunk');
+    const storeQuery = { adminId, platform: 'shopify', isActive: true };
+    const now = new Date();
+    lockUntil = new Date(now.getTime() + 15 * 60 * 1000);
+    integration = await Integration.findOneAndUpdate({
+      ...storeQuery, $or: [{ catalogSyncUntil: null }, { catalogSyncUntil: { $lte: now } }]
+    }, { $set: { catalogSyncUntil: lockUntil } }, { new: true });
+    if (!integration && await Integration.exists(storeQuery)) {
+      return res.status(409).json({ success: false, error: 'A product sync is already running. Wait for it to finish and refresh the catalog.' });
+    }
+    if (!integration) {
+      return res.status(400).json({ success: false, error: 'Connect a Shopify store before syncing products.' });
     }
 
-    // Clean store domain properly
-    let shopDomain = integration.storeUrl.trim();
-    shopDomain = shopDomain.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-    if (shopDomain.includes('admin.shopify.com')) {
-      const parts = shopDomain.split('/');
-      const storeIndex = parts.indexOf('store');
-      if (storeIndex !== -1 && parts[storeIndex + 1]) {
-        shopDomain = parts[storeIndex + 1] + '.myshopify.com';
-      }
-    } else if (!shopDomain.includes('.')) {
-      shopDomain += '.myshopify.com';
-    }
-
-    const apiVersion = process.env.SHOPIFY_API_VERSION || '2024-07';
-    
-    // Fetch shop currency from Shopify
-    let currencySymbol = '$';
-    try {
-      const shopRes = await axios.get(`https://${shopDomain}/admin/api/${apiVersion}/shop.json`, {
-        headers: { 'X-Shopify-Access-Token': integration.apiKey, 'Content-Type': 'application/json' },
-        timeout: 10000
-      });
-      const currencyCode = shopRes.data?.shop?.currency || 'USD';
-      if (currencyCode === 'INR') currencySymbol = '₹';
-      else if (currencyCode === 'EUR') currencySymbol = '€';
-      else if (currencyCode === 'GBP') currencySymbol = '£';
-      else if (currencyCode === 'CAD') currencySymbol = 'CA$';
-      else currencySymbol = '$';
-    } catch (shopErr) {
-      console.warn('Could not fetch shop currency, defaulting to $:', shopErr.message);
-      currencySymbol = '$';
-    }
-
-    let nextUrl = `https://${shopDomain}/admin/api/${apiVersion}/products.json?limit=250`;
-    let products = [];
-
-    console.log(`🛍️ Fetching Shopify products for ${shopDomain} (Currency: ${currencySymbol})...`);
-
-    while (nextUrl) {
-      const response = await axios.get(nextUrl, {
-        headers: {
-          'X-Shopify-Access-Token': integration.apiKey,
-          'Content-Type': 'application/json'
-        },
-        timeout: 15000
-      });
-
-      const pageProducts = response.data.products || [];
-      products.push(...pageProducts);
-
-      // Parse Shopify header Link for page_info cursor pagination
-      const linkHeader = response.headers.link;
-      nextUrl = null;
-      if (linkHeader) {
-        const links = linkHeader.split(',');
-        const nextLink = links.find(l => l.includes('rel="next"'));
-        if (nextLink) {
-          const match = nextLink.match(/<([^>]+)>/);
-          if (match) {
-            nextUrl = match[1];
-          }
-        }
-      }
-    }
-
-    console.log(`🛍️ Found total ${products.length} products across all Shopify pages`);
+    const { shopDomain, currencySymbol, products } = await fetchShopifyCatalog(integration);
 
     let syncedCount = 0;
 
@@ -629,6 +570,8 @@ exports.syncShopifyProducts = async (req, res) => {
       // Check if product already exists in KnowledgeBase
       let kb = await KnowledgeBase.findOne({ uploadedBy: adminId, fileName: `shopify_prod_${product.id}` });
 
+      const shouldReindex = !kb || kb.extractedText !== textContent ||
+        !(await KnowledgeChunk.exists({ knowledgeBaseId: kb._id }));
       if (kb) {
         kb.title = title;
         kb.extractedText = textContent;
@@ -666,8 +609,10 @@ exports.syncShopifyProducts = async (req, res) => {
 
       // Process vector embeddings for Gemini RAG search
       try {
-        const knowledgeBaseService = require('../../services/knowledgeBaseService');
-        await knowledgeBaseService.processAndSaveChunks(kb);
+        if (shouldReindex) {
+          await KnowledgeChunk.deleteMany({ knowledgeBaseId: kb._id });
+          await knowledgeBaseService.processAndSaveChunks(kb);
+        }
       } catch (chunkErr) {
         console.warn(`Could not chunk product ${title}:`, chunkErr.message);
       }
@@ -677,10 +622,10 @@ exports.syncShopifyProducts = async (req, res) => {
 
     // Prune products that were deleted from Shopify
     const activeFileNames = products.map(p => `shopify_prod_${p.id}`);
-    const KnowledgeChunk = require('../../models/KnowledgeBaseChunk');
     const staleKbs = await KnowledgeBase.find({
       uploadedBy: adminId,
       fileType: 'product',
+      filePath: { $regex: `^shopify://${shopDomain.replace(/\./g, '\\.')}\/` },
       fileName: { $regex: /^shopify_prod_/ },
       fileName: { $nin: activeFileNames }
     });
@@ -700,10 +645,14 @@ exports.syncShopifyProducts = async (req, res) => {
     });
   } catch (error) {
     console.error('Error syncing Shopify products:', error.message);
-    return res.status(500).json({
+    return res.status(error.status || 500).json({
       success: false,
-      error: 'Failed to sync Shopify products',
-      message: error.response?.data?.errors || error.message
+      error: error.status ? error.message : 'The catalog could not be saved. Try syncing again.'
     });
+  } finally {
+    if (integration) {
+      await Integration.updateOne({ _id: integration._id, catalogSyncUntil: lockUntil }, { $unset: { catalogSyncUntil: '' } })
+        .catch(error => console.error('Could not release Shopify catalog sync lock:', error.message));
+    }
   }
 };

@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -48,7 +49,7 @@ test('renders only conversations with chat history and ignores contact-only reco
   getConversations.mockResolvedValue({ data: { conversations: [syncedContactOnly, realChat] } });
   getConversationById.mockResolvedValue({ data: realChat });
 
-  render(<LiveChat />);
+  render(<MemoryRouter><LiveChat /></MemoryRouter>);
 
   await waitFor(() => {
     expect(screen.getAllByText('Asha Patel').length).toBeGreaterThan(0);
@@ -62,7 +63,7 @@ test('allows triggering WhatsApp Business App chat history sync from Live Chat',
   getConversations.mockResolvedValue({ data: { conversations: [] } });
   syncChatHistory.mockResolvedValue({ data: { success: true, message: 'Chat history sync started.' } });
 
-  render(<LiveChat />);
+  render(<MemoryRouter><LiveChat /></MemoryRouter>);
 
   const syncButton = await screen.findByRole('button', { name: /Sync Chat History/i });
   fireEvent.click(syncButton);
@@ -97,7 +98,7 @@ test('renders WhatsApp sent/delivered/seen blue ticks, hides [ERRORS], and suppo
     }
   });
 
-  render(<LiveChat />);
+  render(<MemoryRouter><LiveChat /></MemoryRouter>);
 
   await waitFor(() => expect(screen.getAllByText('Seen msg').length).toBeGreaterThan(0));
   expect(screen.queryByText('[ERRORS]')).not.toBeInTheDocument();

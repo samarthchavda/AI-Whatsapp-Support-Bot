@@ -55,6 +55,8 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
     storeName: ''
   });
   const [submitting, setSubmitting] = useState(false);
+  const [editingStore, setEditingStore] = useState(null);
+  const [shopifyAuthMode, setShopifyAuthMode] = useState('token');
   const [syncingIntegrationId, setSyncingIntegrationId] = useState(null);
   const [notice, setNotice] = useState(null);
   const [formError, setFormError] = useState('');
@@ -111,7 +113,7 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
     }
   };
 
-  const handleConnect = (platform) => {
+  const handleConnect = (platform, store = null) => {
     if (isStoreConnectLocked) {
       navigate('/dashboard/billing');
       return;
@@ -119,14 +121,16 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
     setFormError('');
     setNotice(null);
     setSelectedPlatform(platform);
-    setFormData({ storeUrl: '', apiKey: '', consumerKey: '', consumerSecret: '', storeName: '' });
+    setEditingStore(store);
+    setShopifyAuthMode(store?.shopifyAuthMode || 'token');
+    setFormData({ storeUrl: store?.storeUrl || '', apiKey: '', clientId: '', clientSecret: '', consumerKey: '', consumerSecret: '', storeName: store?.metadata?.storeName || '' });
     setShowModal(true);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!isProfileComplete) {
+    if (!editingStore && !isProfileComplete) {
       setFormError('Complete your Profile & Store settings before connecting.');
       return;
     }
@@ -136,7 +140,7 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
       return;
     }
 
-    if (selectedPlatform.id === 'shopify' && formData.apiKey.trim().startsWith('shpss_')) {
+    if (selectedPlatform.id === 'shopify' && shopifyAuthMode === 'token' && formData.apiKey.trim().startsWith('shpss_')) {
       setFormError('This is an API secret key. Enter the Shopify Admin API access token instead.');
       return;
     }
@@ -149,19 +153,20 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
         platform: selectedPlatform.id,
         storeName: formData.storeName,
         storeUrl: formData.storeUrl,
-        apiKey: selectedPlatform.id === 'woocommerce' 
-          ? `${formData.consumerKey.trim()}:${formData.consumerSecret.trim()}`
-          : formData.apiKey
+        ...(selectedPlatform.id === 'woocommerce'
+          ? { apiKey: `${formData.consumerKey.trim()}:${formData.consumerSecret.trim()}` }
+          : shopifyAuthMode === 'client_credentials'
+            ? { shopifyClientId: formData.clientId, shopifyClientSecret: formData.clientSecret }
+            : { apiKey: formData.apiKey })
       };
 
-      const response = await api.post(
-        '/integrations',
-        payload
-      );
+      const response = editingStore
+        ? await api.put(`/integrations/${editingStore._id}`, payload)
+        : await api.post('/integrations', payload);
 
       const syncSummary = response.data?.data?.syncSummary;
       setNotice(syncSummary?.error
-        ? { type: 'warning', message: `Store saved, but the first order sync failed: ${syncSummary.error}` }
+        ? { type: 'warning', message: `Store saved, but order sync failed: ${syncSummary.error}` }
         : syncSummary
           ? getSyncFeedback(selectedPlatform.name, syncSummary)
           : { type: 'warning', message: 'Store saved. Order sync and webhook delivery have not been verified.' });
@@ -447,6 +452,11 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
 
                     <div className="integration-actions" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                       {platform.id === 'shopify' && (
+                        <button type="button" className="btn btn-secondary" onClick={() => handleConnect(platform, integration)}>
+                          Update Shopify credentials
+                        </button>
+                      )}
+                      {platform.id === 'shopify' && (
                         <button
                           onClick={() => handleSyncShopifyOrders(integration._id)}
                           className="btn btn-secondary"
@@ -575,13 +585,13 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>Connect {selectedPlatform.name}</h2>
+              <h2>{editingStore ? 'Update Shopify credentials' : `Connect ${selectedPlatform.name}`}</h2>
               <button onClick={() => setShowModal(false)} className="modal-close">
                 <FaTimes />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="modal-form">
+            <form onSubmit={handleSubmit} className="modal-form" autoComplete="off">
               {formError && <div className="integration-notice integration-notice-error" role="alert">{formError}</div>}
               <div className="form-group">
                 <label>Store Name (Optional)</label>
@@ -605,6 +615,7 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
                       : 'https://your-store.com'
                   }
                   required
+                  readOnly={Boolean(editingStore)}
                 />
                 <small>Enter your full store URL including https://</small>
               </div>
@@ -612,8 +623,12 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
               {selectedPlatform.id === 'woocommerce' ? (
                 <>
                   <div className="form-group">
-                    <label>Consumer Key *</label>
+                    <label htmlFor="wc-consumer-key">Consumer Key *</label>
                     <input
+                      id="wc-consumer-key"
+                      autoComplete="off"
+                      pattern="ck_.+"
+                      spellCheck={false}
                       type="text"
                       value={formData.consumerKey}
                       onChange={(e) => setFormData({ ...formData, consumerKey: e.target.value })}
@@ -624,8 +639,11 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
                   </div>
 
                   <div className="form-group">
-                    <label>Consumer Secret *</label>
+                    <label htmlFor="wc-consumer-secret">Consumer Secret *</label>
                     <input
+                      id="wc-consumer-secret"
+                      autoComplete="new-password"
+                      pattern="cs_.+"
                       type="password"
                       value={formData.consumerSecret}
                       onChange={(e) => setFormData({ ...formData, consumerSecret: e.target.value })}
@@ -636,21 +654,44 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
                   </div>
                 </>
               ) : (
-                <div className="form-group">
-                  <label>Admin API Access Token *</label>
+                <>
+                  <div className="form-group">
+                    <label htmlFor="shopify-auth-mode">Shopify authentication</label>
+                    <select id="shopify-auth-mode" value={shopifyAuthMode} onChange={(e) => setShopifyAuthMode(e.target.value)}>
+                      <option value="token">Admin API access token</option>
+                      <option value="client_credentials">App Client ID and secret (auto-renew)</option>
+                    </select>
+                  </div>
+                  {shopifyAuthMode === 'client_credentials' ? (
+                    <>
+                      <div className="form-group">
+                        <label htmlFor="shopify-client-id">Client ID *</label>
+                        <input id="shopify-client-id" autoComplete="off" value={formData.clientId || ''} onChange={(e) => setFormData({ ...formData, clientId: e.target.value })} required />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="shopify-client-secret">Client secret *</label>
+                        <input id="shopify-client-secret" type="password" autoComplete="new-password" value={formData.clientSecret || ''} onChange={(e) => setFormData({ ...formData, clientSecret: e.target.value })} required />
+                        <small>Use the credentials from your installed app in Shopify Dev Dashboard. The app and store must belong to the same Shopify organization. Grant the app product read access to sync the catalog.</small>
+                      </div>
+                    </>
+                  ) : <div className="form-group">
+                  <label htmlFor="shopify-admin-token">Admin API Access Token *</label>
                   <input
+                    id="shopify-admin-token"
                     type="password"
+                    autoComplete="new-password"
                     value={formData.apiKey}
                     onChange={(e) => setFormData({ ...formData, apiKey: e.target.value })}
                     placeholder="Enter your Shopify Admin API access token"
                     required
                   />
                   <small>
-                    Use the Admin API access token from Shopify Admin → Apps → Develop apps. The store URL must be your *.myshopify.com domain.
+                    Use an Admin API access token with permission to read products. Choose the app credentials option to renew short-lived tokens automatically for your own store.
                     <br />
                     Need help? <button type="button" onClick={() => { setCurrentGuideStep(0); setIsGuideOpen(true); }} style={{ background: 'none', border: 'none', padding: 0, color: '#96bf48', fontWeight: 'bold', textDecoration: 'underline', cursor: 'pointer', fontSize: 'inherit', fontFamily: 'inherit' }}>Open Interactive Setup Guide</button> or <a href="/docs/shopify_connection_guide.pdf" target="_blank" rel="noopener noreferrer" style={{ color: '#96bf48', fontWeight: 'bold', textDecoration: 'underline' }}>Download Setup Guide (PDF)</a>.
                   </small>
-                </div>
+                </div>}
+                </>
               )}
 
               <div className="info-box">
@@ -668,7 +709,7 @@ function Integrations({ admin, onUpdateAdmin, platform: onlyPlatform, embedded =
                   className="btn-primary"
                   disabled={submitting}
                 >
-                  {submitting ? 'Connecting...' : 'Connect'}
+                  {submitting ? 'Saving...' : editingStore ? 'Save credentials' : 'Connect'}
                 </button>
                 <button
                   type="button"

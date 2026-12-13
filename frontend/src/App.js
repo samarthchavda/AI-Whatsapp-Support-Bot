@@ -52,6 +52,7 @@ import WebhookConfig from './pages/merchant/DeveloperPlatform/WebhookConfig';
 import ApiLogs from './pages/merchant/DeveloperPlatform/ApiLogs';
 import FailedWebhooks from './pages/merchant/DeveloperPlatform/FailedWebhooks';
 import ApiUsage from './pages/merchant/DeveloperPlatform/ApiUsage';
+import DeveloperPlanGate from './pages/merchant/DeveloperPlatform/DeveloperPlanGate';
 
 import Sidebar from './components/layout/Sidebar';
 import TopBar from './components/layout/TopBar';
@@ -853,7 +854,7 @@ function App() {
                       path="/developer/logs" 
                       element={
                         <ProtectedFeatureRoute pageKey="api-logs" title="API Request Logs" requiredFeature="WhatsApp API Plan">
-                          <ApiLogs />
+                          <DeveloperPlanGate title="API Request Logs"><ApiLogs /></DeveloperPlanGate>
                         </ProtectedFeatureRoute>
                       } 
                     />
@@ -861,7 +862,7 @@ function App() {
                       path="/developer/failed-webhooks" 
                       element={
                         <ProtectedFeatureRoute pageKey="failed-webhooks" title="Failed Webhooks" requiredFeature="WhatsApp API Plan">
-                          <FailedWebhooks />
+                          <DeveloperPlanGate title="Failed Webhooks Delivery Queue"><FailedWebhooks /></DeveloperPlanGate>
                         </ProtectedFeatureRoute>
                       } 
                     />
@@ -869,7 +870,7 @@ function App() {
                       path="/developer/usage" 
                       element={
                         <ProtectedFeatureRoute pageKey="api-usage" title="API Usage & Limits" requiredFeature="WhatsApp API Plan">
-                          <ApiUsage />
+                          <DeveloperPlanGate title="API Usage & Rate Limits"><ApiUsage /></DeveloperPlanGate>
                         </ProtectedFeatureRoute>
                       } 
                     />

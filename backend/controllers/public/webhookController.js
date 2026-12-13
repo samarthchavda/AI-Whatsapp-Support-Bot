@@ -904,7 +904,8 @@ exports.getStatus = async (req, res) => {
     const primaryPhoneId = String(adminDoc?.whatsappPhoneNumberId || '');
     const connections = (adminDoc?.whatsappConnections || []).map(connection => ({
       phoneNumberId: connection.phoneNumberId,
-      displayPhoneNumber: connection.displayPhoneNumber || '',
+      displayPhoneNumber: connection.displayPhoneNumber || (String(connection.phoneNumberId) === primaryPhoneId
+        ? adminDoc.whatsappDisplayPhoneNumber || phoneDetails?.display_phone_number || '' : ''),
       businessName: connection.businessName || '',
       businessAccountId: connection.businessAccountId || '',
       isActive: connection.isActive !== false,

@@ -18,8 +18,10 @@ const integrationSchema = new mongoose.Schema({
   },
   apiKey: {
     type: String,
-    required: true
+    required() { return !this.shopifyClientCredentials; }
   },
+  shopifyClientCredentials: String,
+  catalogSyncUntil: Date,
   webhookSecret: {
     type: String,
     required: true,

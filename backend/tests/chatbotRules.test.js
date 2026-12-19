@@ -89,11 +89,11 @@ describe('input checks', () => {
       fallback: { mode: 'ai' }
     }, { partial: true, aiAllowed: false });
     expect(errors).toEqual([
-      'Rule 1: AI answers need the Growth or Scale plan.',
-      'When no keyword matches: AI answers need the Growth or Scale plan.'
+      'Rule 1: AI answers need the Growth or Premium plan.',
+      'When no keyword matches: AI answers need the Growth or Premium plan.'
     ]);
     expect(validateForLive({ phoneNumberId: 'p1', rules: [{ keywords: ['x'], replyType: 'ai' }], fallback: { mode: 'fixed' } }, { aiAllowed: false }))
-      .toEqual(['Some rules use AI answers, which need the Growth or Scale plan.']);
+      .toEqual(['Some rules use AI answers, which need the Growth or Premium plan.']);
   });
 
   test('partial updates only touch the fields sent; bad website is rejected', () => {

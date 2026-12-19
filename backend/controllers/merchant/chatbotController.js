@@ -243,7 +243,7 @@ exports.scanWebsite = async (req, res) => {
   try {
     const chatbot = await findOwned(req);
     if (!chatbot) return fail(res, 404, 'Chatbot not found.');
-    if (!engine.aiAllowedFor(req.admin)) return fail(res, 403, 'Reading your website for AI answers needs the Growth or Scale plan.');
+    if (!engine.aiAllowedFor(req.admin)) return fail(res, 403, 'Reading your website for AI answers needs the Growth or Premium plan.');
     const url = chatbot.sources?.websiteUrl;
     if (!url) return fail(res, 400, 'Add your website address first.');
 

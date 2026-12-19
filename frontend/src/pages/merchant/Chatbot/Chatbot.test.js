@@ -26,7 +26,7 @@ test('keywords are lower-case and unique', () => {
 test('rule checks match the server', () => {
   expect(ruleProblems(emptyRule())).toEqual(['Add at least one word customers may type.', 'Write the reply message.']);
   expect(ruleProblems({ ...emptyRule(), keywords: ['x'], replyType: 'buttons', message: 'Hi', buttons: [' '] })).toEqual(['Add at least one button.']);
-  expect(ruleProblems({ ...emptyRule(), keywords: ['x'], replyType: 'ai' }, false)).toEqual(['AI answers need the Growth or Scale plan.']);
+  expect(ruleProblems({ ...emptyRule(), keywords: ['x'], replyType: 'ai' }, false)).toEqual(['AI answers need the Growth or Premium plan.']);
   expect(ruleProblems({ ...emptyRule(), keywords: ['x'], replyType: 'order_status' })).toEqual([]);
 });
 

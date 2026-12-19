@@ -121,7 +121,7 @@ export default function SignupPage() {
           <p className="signup-help">Need help choosing a plan? <Link href="/contact">Contact us <FaArrowRight aria-hidden="true" /></Link></p>
         </section>
         <section className="form-card signup-card" aria-labelledby="signup-title">
-          <div><h2 id="signup-title">Your details</h2><p className="form-sub">A Starter trial is assigned when your account is created. No payment is needed to sign up.</p></div>
+          <div><h2 id="signup-title">Your details</h2><p className="form-sub">You start on a 14-day Free Trial with every store feature. No payment is needed to sign up.</p></div>
           {serverError && <div className="alert alert-error" role="alert">{serverError}</div>}
           <form className="signup-form" onSubmit={submit} noValidate>
             <div className="field-row">

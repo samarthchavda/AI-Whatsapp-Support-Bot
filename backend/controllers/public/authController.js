@@ -776,7 +776,7 @@ exports.getPublicPlans = async (req, res) => {
 exports.upgradePlan = async (req, res) => {
   try {
     const { planName, couponCode } = req.body;
-    const allowedPlans = ['free_trial', 'starter', 'growth', 'premium', 'scale'];
+    const allowedPlans = ['free_trial', 'growth', 'premium'];
     if (!allowedPlans.includes(planName)) {
       return res.status(400).json({ success: false, error: 'Invalid plan selected' });
     }

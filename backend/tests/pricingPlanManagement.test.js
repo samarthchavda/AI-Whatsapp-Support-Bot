@@ -35,71 +35,21 @@ describe('Dynamic Pricing Plan System & Security Tests', () => {
   });
 
   describe('1. Migration & Existing Plan Preservation', () => {
-    test('Keeps Starter, Growth and Scale plans with correct categories', async () => {
-      const starter = mongoose.connection.readyState === 1
-        ? await PricingPlan.findOne({ name: 'starter' })
-        : defaultPlans.find(p => p.name === 'starter');
-
-      const growth = mongoose.connection.readyState === 1
-        ? await PricingPlan.findOne({ name: 'growth' })
-        : defaultPlans.find(p => p.name === 'growth');
-
-      const scale = mongoose.connection.readyState === 1
-        ? await PricingPlan.findOne({ name: 'scale' })
-        : defaultPlans.find(p => p.name === 'scale');
-
-      expect(starter).toBeDefined();
-      expect(starter.category).toBe('kwickbot_crm');
-      expect(starter.monthlyPrice).toBe(1499);
-      expect(starter.isActive).not.toBe(false); // legacy: kept for existing accounts, off the pricing page
-
-      expect(growth).toBeDefined();
-      expect(growth.category).toBe('kwickbot_crm');
-      expect(growth.monthlyPrice).toBe(1499);
-      expect(growth.isPublished).toBe(true);
-
-      expect(scale).toBeDefined();
-      expect(scale.category).toBe('kwickbot_crm');
-      expect(scale.monthlyPrice).toBe(9999);
-      expect(scale.isPublished).toBe(true);
+    test('Startup creates only Free Trial, Growth and Premium', () => {
+      expect(defaultPlans.map(p => p.name)).toEqual(['free_trial', 'growth', 'premium']);
+      for (const plan of defaultPlans) {
+        expect(plan.category).toBe('kwickbot_crm');
+        expect(plan.isPublished).toBe(true);
+        expect(plan.isActive).toBe(true);
+      }
+      expect(defaultPlans.find(p => p.name === 'growth').monthlyPrice).toBe(1499);
+      expect(defaultPlans.find(p => p.name === 'premium').monthlyPrice).toBe(2999);
     });
 
-    test('New CRM, API, and Enterprise plans are created as draft/unpublished', async () => {
-      const crmConnect = mongoose.connection.readyState === 1
-        ? await PricingPlan.findOne({ name: 'crm_connect' })
-        : defaultPlans.find(p => p.name === 'crm_connect');
-
-      const apiStarter = mongoose.connection.readyState === 1
-        ? await PricingPlan.findOne({ name: 'api_starter' })
-        : defaultPlans.find(p => p.name === 'api_starter');
-
-      const customAuto = mongoose.connection.readyState === 1
-        ? await PricingPlan.findOne({ name: 'custom_automation' })
-        : defaultPlans.find(p => p.name === 'custom_automation');
-
-      expect(crmConnect).toBeDefined();
-      expect(crmConnect.isPublished).toBe(false);
-
-      expect(apiStarter).toBeDefined();
-      expect(apiStarter.isPublished).toBe(false);
-
-      expect(customAuto).toBeDefined();
-      expect(customAuto.isPublished).toBe(false);
-      expect(customAuto.contactSales).toBe(true);
-    });
-
-    test('Canonical access migration upgrades only known legacy standard-plan profiles', () => {
-      const crmConnect = defaultPlans.find(p => p.name === 'crm_connect');
-      const apiEnterprise = defaultPlans.find(p => p.name === 'api_enterprise');
-      const customAutomation = defaultPlans.find(p => p.name === 'custom_automation');
-
-      expect(requiresCanonicalAccessUpgrade({ permissionProfile: 'crm_basic' }, crmConnect)).toBe(true);
-      expect(requiresCanonicalAccessUpgrade({ permissionProfile: 'enterprise' }, apiEnterprise)).toBe(true);
-      expect(requiresCanonicalAccessUpgrade({ permissionProfile: 'enterprise' }, customAutomation)).toBe(true);
-      expect(requiresCanonicalAccessUpgrade({ permissionProfile: 'merchant_custom_profile' }, crmConnect)).toBe(false);
-      expect(apiEnterprise.permissionProfile).toBe('api_enterprise');
-      expect(customAutomation.permissionProfile).toBe('custom_automation');
-      expect(customAutomation.allowedPages).toEqual([]);
+    test('Removed plans are not re-created at startup', () => {
+      for (const name of ['starter', 'scale', 'crm_connect', 'crm_automation', 'crm_enterprise', 'api_starter', 'api_growth', 'api_enterprise', 'custom_automation']) {
+        expect(defaultPlans.find(p => p.name === name)).toBeUndefined();
+      }
     });
   });
 
@@ -135,11 +85,9 @@ describe('Dynamic Pricing Plan System & Security Tests', () => {
     });
 
     test('Unlimited limits (-1) should be handled cleanly by helper', async () => {
-      const scalePlan = mongoose.connection.readyState === 1
-        ? await PricingPlan.findOne({ name: 'scale' })
-        : defaultPlans.find(p => p.name === 'scale');
-
-      expect(scalePlan.usageLimits.monthlyConversations).toBe(-1);
+      const premiumPlan = defaultPlans.find(p => p.name === 'premium');
+      expect(premiumPlan.usageLimits.monthlyConversations).toBe(-1);
+      expect(premiumPlan.usageLimits.maxBroadcastMessages).toBe(-1);
     });
   });
 

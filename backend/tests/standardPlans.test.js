@@ -54,19 +54,15 @@ describe('Standard plans: Free Trial, Growth, Premium', () => {
     expect(normalizePlanName('free_trial')).toBe('free_trial');
   });
 
-  test('fresh databases get the same records, and Starter is off the pricing page', () => {
-    const byName = Object.fromEntries(defaultPlans.map((p) => [p.name, p]));
-    expect(byName.free_trial).toBe(FREE_TRIAL_PLAN);
-    expect(byName.growth).toBe(GROWTH_PLAN);
-    expect(byName.premium).toBe(PREMIUM_PLAN);
-    expect(byName.starter.isPublished).toBe(false);
-    expect(byName.starter.isActive).toBe(true);
+  test('fresh databases get exactly these three records', () => {
+    expect(defaultPlans).toEqual([FREE_TRIAL_PLAN, GROWTH_PLAN, PREMIUM_PLAN]);
   });
 
   test('sign-ups start on Free Trial', () => {
     expect(DEFAULT_TRIAL_POLICY.defaultPlan).toBe('free_trial');
     expect(STANDARD_TRIAL_POLICY.defaultPlan).toBe('free_trial');
-    expect(ALLOWED_TRIAL_PLANS).toEqual(expect.arrayContaining(['free_trial', 'growth', 'premium', 'starter']));
+    expect(ALLOWED_TRIAL_PLANS).toEqual(['free_trial', 'growth', 'premium']);
+    expect(sanitizeTrialPolicy({ defaultPlan: 'starter' }).defaultPlan).toBe('free_trial');
     expect(sanitizeTrialPolicy({ defaultPlan: 'premium' }).defaultPlan).toBe('premium');
   });
 

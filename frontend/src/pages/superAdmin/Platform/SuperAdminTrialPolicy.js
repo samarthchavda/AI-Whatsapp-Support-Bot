@@ -180,8 +180,6 @@ function SuperAdminTrialPolicy() {
                       <option value="free_trial">Free Trial</option>
                       <option value="growth">Growth</option>
                       <option value="premium">Premium</option>
-                      <option value="starter">Starter (legacy)</option>
-                      <option value="scale">Scale (legacy)</option>
                     </select>
                   </div>
 

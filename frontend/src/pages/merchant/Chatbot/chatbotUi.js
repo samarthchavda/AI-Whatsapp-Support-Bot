@@ -87,7 +87,7 @@ export function ruleProblems(rule, aiAllowed = true) {
   if (['text', 'buttons'].includes(rule.replyType) && !rule.message.trim()) problems.push('Write the reply message.');
   if (rule.replyType === 'buttons' && !rule.buttons.some((b) => b.trim())) problems.push('Add at least one button.');
   if (rule.replyType === 'template' && !rule.templateName) problems.push('Choose an approved template.');
-  if (rule.replyType === 'ai' && !aiAllowed) problems.push('AI answers need the Growth or Scale plan.');
+  if (rule.replyType === 'ai' && !aiAllowed) problems.push('AI answers need the Growth or Premium plan.');
   return problems;
 }
 

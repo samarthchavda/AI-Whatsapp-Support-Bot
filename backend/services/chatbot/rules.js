@@ -151,7 +151,7 @@ function sanitizeRule(input = {}, index, errors, aiAllowed) {
   if (['text', 'buttons'].includes(replyType) && !rule.message) errors.push(`${label}: write the reply message.`);
   if (replyType === 'buttons' && !rule.buttons.length) errors.push(`${label}: add at least one button.`);
   if (replyType === 'template' && !rule.templateName) errors.push(`${label}: choose an approved template.`);
-  if (AI_REPLY_TYPES.has(replyType) && !aiAllowed) errors.push(`${label}: AI answers need the Growth or Scale plan.`);
+  if (AI_REPLY_TYPES.has(replyType) && !aiAllowed) errors.push(`${label}: AI answers need the Growth or Premium plan.`);
   return rule;
 }
 
@@ -190,7 +190,7 @@ function sanitizeChatbotInput(input = {}, { partial = false, aiAllowed = true } 
   if (has('fallback') && input.fallback) {
     const mode = FALLBACK_MODES.includes(input.fallback.mode) ? input.fallback.mode : 'fixed';
     out.fallback = { mode, fixedMessage: clean(input.fallback.fixedMessage).slice(0, LIMITS.message) };
-    if (mode === 'ai' && !aiAllowed) errors.push('When no keyword matches: AI answers need the Growth or Scale plan.');
+    if (mode === 'ai' && !aiAllowed) errors.push('When no keyword matches: AI answers need the Growth or Premium plan.');
     if (mode === 'fixed' && !out.fallback.fixedMessage) errors.push('When no keyword matches: write the fixed message.');
   }
   if (has('handover') && input.handover) {
@@ -225,8 +225,8 @@ function validateForLive(bot, { aiAllowed = true } = {}) {
   const enabled = (bot.rules || []).filter((r) => r.enabled !== false);
   if (!enabled.length && bot.fallback?.mode !== 'ai') errors.push('Turn on at least one keyword reply.');
   if (!aiAllowed) {
-    if (bot.fallback?.mode === 'ai') errors.push('When no keyword matches: AI answers need the Growth or Scale plan.');
-    if (enabled.some((r) => AI_REPLY_TYPES.has(r.replyType))) errors.push('Some rules use AI answers, which need the Growth or Scale plan.');
+    if (bot.fallback?.mode === 'ai') errors.push('When no keyword matches: AI answers need the Growth or Premium plan.');
+    if (enabled.some((r) => AI_REPLY_TYPES.has(r.replyType))) errors.push('Some rules use AI answers, which need the Growth or Premium plan.');
   }
   return errors;
 }

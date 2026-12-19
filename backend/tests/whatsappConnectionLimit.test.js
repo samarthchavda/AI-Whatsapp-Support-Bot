@@ -12,13 +12,7 @@ describe('merchant WhatsApp connection limits', () => {
     expect(getWhatsappConnectionLimit({ role: 'super_admin', subscriptionPlan: 'scale' })).toBe(1);
   });
 
-  test('Starter catalog, broadcast, and PDF limits match the published plan seed', () => {
-    const starter = defaultPlans.find(plan => plan.name === 'starter');
-    expect(starter.usageLimits.maxWhatsAppConnections).toBe(1);
-    expect(starter.usageLimits.maxIntegrations).toBe(1);
-    expect(starter.usageLimits.maxKbUploads).toBe(1);
-    expect(starter.usageLimits.maxKbPdfPages).toBe(4);
-    expect(starter.usageLimits.maxBroadcastCampaigns).toBe(5);
+  test('legacy Starter fallback limits stay the same for any old account name', () => {
     expect(getPlanLimit('starter', 'maxKbPdfPages')).toBe(4);
     expect(getPlanLimit('starter', 'maxBroadcastCampaigns')).toBe(5);
     expect(isFeatureAllowed('starter', 'broadcastingAccess')).toBe(true);

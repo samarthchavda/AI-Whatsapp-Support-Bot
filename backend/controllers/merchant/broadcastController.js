@@ -56,7 +56,7 @@ exports.createBroadcast = async (req, res) => {
       if (req.file) await fs.unlink(req.file.path).catch(() => {});
       return res.status(403).json({
         success: false,
-        error: 'WhatsApp Broadcasting is not available on your current plan. Please upgrade to Growth or Scale to run broadcast campaigns.'
+        error: 'WhatsApp Broadcasting is not available on your current plan. Please upgrade to Growth or Premium to run broadcast campaigns.'
       });
     }
 
@@ -407,7 +407,7 @@ exports.createBroadcast = async (req, res) => {
         if (req.file) await fs.unlink(req.file.path).catch(() => {});
         return res.status(403).json({
           success: false,
-          error: 'Scheduled Broadcasts are not available on your current plan. Please upgrade to Growth or Scale.'
+          error: 'Scheduled Broadcasts are not available on your current plan. Please upgrade to Growth or Premium.'
         });
       }
 

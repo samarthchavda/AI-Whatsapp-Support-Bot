@@ -21,7 +21,7 @@ const DEFAULT_TRIAL_POLICY = {
   bannerMessage: 'Connect WhatsApp and send up to {broadcastLimit} test broadcasts. Other pages are view-only until you activate a plan.'
 };
 
-const ALLOWED_TRIAL_PLANS = ['free_trial', 'starter', 'growth', 'premium', 'scale'];
+const ALLOWED_TRIAL_PLANS = ['free_trial', 'growth', 'premium'];
 const CACHE_TTL_MS = 30 * 1000;
 let cachedPolicy = null;
 let cacheLoadedAt = 0;

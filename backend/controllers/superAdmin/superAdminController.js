@@ -226,7 +226,24 @@ exports.updateUserSubscription = async (req, res) => {
     }
 
     // Update subscription & regional fields
-    if (subscriptionPlan) user.subscriptionPlan = normalizePlanName(subscriptionPlan);
+    if (subscriptionPlan) {
+      user.subscriptionPlan = normalizePlanName(subscriptionPlan);
+      // Link the plan record too, as a Razorpay payment does, so the account gets
+      // that plan's limits and pages and not the ones of the plan it had before.
+      const PricingPlan = require('../../models/PricingPlan');
+      const planRecord = await PricingPlan.findOne({
+        $or: [{ name: user.subscriptionPlan }, { slug: user.subscriptionPlan }],
+        isActive: { $ne: false }
+      });
+      if (planRecord) {
+        user.pricingPlanId = planRecord._id;
+        if (Array.isArray(planRecord.allowedPages) && planRecord.allowedPages.length > 0) {
+          user.allowedPages = planRecord.allowedPages;
+        }
+      } else {
+        user.pricingPlanId = undefined;
+      }
+    }
     if (subscriptionStatus) user.subscriptionStatus = subscriptionStatus;
     if (monthlyPrice !== undefined) user.monthlyPrice = monthlyPrice;
     if (customDiscount !== undefined) user.customDiscount = customDiscount;

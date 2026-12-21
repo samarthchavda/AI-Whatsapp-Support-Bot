@@ -82,6 +82,13 @@ class WooCommerceOrderSyncService {
       throw new Error('WooCommerce order is missing an external order ID');
     }
 
+    const { withExternalOrderLock } = require('./externalOrderLock');
+    return withExternalOrderLock(adminId, mappedData.externalOrderId, () =>
+      this.saveSyncedOrder({ integration, mappedData, adminId, wooOrder })
+    );
+  }
+
+  async saveSyncedOrder({ integration, mappedData, adminId, wooOrder }) {
     let order = await Order.findOne({
       externalOrderId: mappedData.externalOrderId,
       admin: adminId

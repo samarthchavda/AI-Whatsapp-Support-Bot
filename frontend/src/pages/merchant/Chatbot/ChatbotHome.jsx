@@ -127,7 +127,7 @@ export default function ChatbotHome({ admin }) {
             <li><Check size={17} /> Hands over to your team in Live Chat when needed</li>
           </ul>
           {!state.aiAllowed && (
-            <div className="cb-lock">Your plan includes keyword replies. AI answers from your business knowledge are on the Growth and Scale plans. <Link to="/dashboard/billing">See plans</Link></div>
+            <div className="cb-lock">Your plan includes keyword replies. AI answers from your business knowledge are on the Growth and Premium plans. <Link to="/dashboard/billing">See plans</Link></div>
           )}
           <Link className="cb-button cb-primary" to={chatbotPath('new')}><Plus size={16} /> Create chatbot</Link>
         </div>

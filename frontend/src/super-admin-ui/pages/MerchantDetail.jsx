@@ -8,11 +8,13 @@ import Field from '../components/Field';
 import SelectField from '../components/SelectField';
 import StatCard from '../components/StatCard';
 import api, { errorMessage, getStoredAdmin, getStoredToken } from '../lib/saApi';
-import { formatDate, formatNumber } from '../lib/format';
+import { formatDate, formatINR, formatNumber } from '../lib/format';
 import { LEGACY_DASHBOARD_URL } from '../lib/legacy';
 import PageAccessCard from './merchant/PageAccessCard';
 import FeatureSwitchesCard from './merchant/FeatureSwitchesCard';
 import WhatsAppStoresCard from './merchant/WhatsAppStoresCard';
+import { trialEnded, trialNote } from '../lib/trial';
+import ChangeHistoryCard from './merchant/ChangeHistoryCard';
 
 // Uses only endpoints the current super admin panel already calls:
 // GET /super-admin/users/:id, PUT .../subscription, POST .../toggle-status,
@@ -22,7 +24,7 @@ const titleCase = (v = '') => v.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.t
 
 function subscriptionForm(user) {
   return {
-    subscriptionPlan: user?.subscriptionPlan || 'starter',
+    subscriptionPlan: user?.subscriptionPlan || 'free_trial',
     subscriptionStatus: user?.subscriptionStatus || 'trial',
     monthlyPrice: user?.monthlyPrice ?? 0,
     customDiscount: user?.customDiscount ?? 0,
@@ -152,6 +154,16 @@ export default function MerchantDetail() {
         startImpersonation(token, { ...user, ...(res.data?.data?.user || {}) });
       }
     },
+    followUp: {
+      title: `Send a trial follow-up to ${displayName}?`,
+      body: `An email goes to ${user?.email}. It says the trial ${trialEnded(user) ? 'ended' : 'ends'} on ${formatDate(user?.subscriptionEndDate)} and links to their Billing page to choose a plan.`,
+      confirmLabel: 'Send email',
+      run: async () => {
+        await api.post(`/super-admin/users/${userId}/trial-followup`);
+        await load();
+        done(`Follow-up sent to ${user?.email}`);
+      }
+    },
     toggle: {
       title: user?.isActive === false ? `Activate ${displayName}?` : `Deactivate ${displayName}?`,
       body: user?.isActive === false
@@ -231,7 +243,13 @@ export default function MerchantDetail() {
           {user && <p className="sa-page-sub">{user.email}{user.phone ? ` · ${user.phone}` : ''}</p>}
           {user && (
             <div className="sa-title-tags">
+              {user.isTestAccount && <span className="sa-tag">Test account</span>}
+              {trialNote(user) && <span className="sa-tag sa-tag-warn">{trialNote(user)}</span>}
               <span className="sa-tag">{titleCase(user.subscriptionStatus || 'trial')}</span>
+              {user.billingFlags?.activeWithoutPayment && <span className="sa-tag sa-tag-warn">Active, no payment recorded</span>}
+              {user.billingFlags?.customPrice && (
+                <span className="sa-tag">Custom price {formatINR(user.monthlyPrice || 0)}, list {formatINR(user.billingFlags.listPrice)}</span>
+              )}
               {user.isActive === false && <span className="sa-tag" style={{ color: 'var(--sa-negative)' }}>Deactivated</span>}
               <span className="sa-tag">
                 <span className={`sa-dot ${user.whatsappConnected ? 'sa-is-on' : ''}`} aria-hidden="true" style={{ marginRight: 8 }} />
@@ -320,6 +338,17 @@ export default function MerchantDetail() {
 
           <Card title="Account actions">
             <div className="sa-rows-actions">
+              {trialNote(user) && user.isActive !== false && (
+                <div className="sa-action-row">
+                  <div className="sa-action-text">
+                    <div className="sa-action-title">Send trial follow-up</div>
+                    <div className="sa-action-desc">
+                      {user.trialFollowUpSentAt ? `Last sent ${formatDate(user.trialFollowUpSentAt)}` : 'Emails them a link to choose a plan'}
+                    </div>
+                  </div>
+                  <Button variant="secondary" size="sm" onClick={() => openAction('followUp')}>Send email</Button>
+                </div>
+              )}
               <div className="sa-action-row">
                 <div className="sa-action-text">
                   <div className="sa-action-title">{user?.isActive === false ? 'Activate account' : 'Deactivate account'}</div>
@@ -361,6 +390,10 @@ export default function MerchantDetail() {
           <FeatureSwitchesCard userId={userId} user={user} onUserChange={patchUser} onNotice={setNotice} />
           <WhatsAppStoresCard userId={userId} user={user} onReload={load} onNotice={setNotice} />
         </div>
+      </div>
+
+      <div style={{ marginTop: 16 }}>
+        <ChangeHistoryCard userId={userId} plans={plans} refreshKey={data} />
       </div>
 
       <ConfirmDialog

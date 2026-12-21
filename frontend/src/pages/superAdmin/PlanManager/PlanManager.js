@@ -17,10 +17,7 @@ const CATEGORY_MAP = {
 };
 
 const CATEGORY_OPTIONS = [
-  { id: 'kwickbot_crm', name: 'E-commerce CRM (Store & Orders)' },
-  { id: 'crm_integration', name: 'CRM Integration' },
-  { id: 'whatsapp_api', name: 'WhatsApp API' },
-  { id: 'enterprise_custom', name: 'Enterprise Custom' }
+  { id: 'kwickbot_crm', name: 'E-commerce CRM (Store & Orders)' }
 ];
 
 const AVAILABLE_PAGES = [
@@ -76,7 +73,7 @@ const DEFAULT_FORM_DATA = {
   displayName: '',
   shortDescription: '',
   detailedDescription: '',
-  category: 'crm_integration',
+  category: 'kwickbot_crm',
   currency: 'INR',
   monthlyPrice: 0,
   yearlyPrice: 0,
@@ -92,7 +89,7 @@ const DEFAULT_FORM_DATA = {
   isActive: true,
   isPublished: true,
   allowedBillingCycles: ['monthly', 'yearly'],
-  permissionProfile: 'starter',
+  permissionProfile: 'growth',
   allowedPages: ['dashboard', 'conversations', 'knowledge-base', 'integrations', 'profile', 'billing'],
   features: FEATURE_KEYS.reduce((acc, f) => ({ ...acc, [f.key]: false }), { dashboardAccess: true, conversations: true }),
   usageLimits: {
@@ -1038,7 +1035,7 @@ function PlanManager() {
                         type="text"
                         value={formData.name}
                         onChange={(e) => handleInputChange('name', e.target.value)}
-                        placeholder="e.g. starter, growth, crm_connect"
+                        placeholder="e.g. growth, premium"
                         className="form-control"
                       />
                       <div className="form-hint">Unique lowercase code used in DB queries</div>
@@ -1049,7 +1046,7 @@ function PlanManager() {
                         type="text"
                         value={formData.displayName}
                         onChange={(e) => handleInputChange('displayName', e.target.value)}
-                        placeholder="e.g. Starter Plan, CRM Automation"
+                        placeholder="e.g. Growth, Premium"
                         className="form-control"
                       />
                     </div>
@@ -1293,13 +1290,13 @@ function PlanManager() {
                   <div className="form-group">
                     <label>Permission Profile Template</label>
                     <select
-                      value={formData.permissionProfile || 'starter'}
+                      value={formData.permissionProfile || 'growth'}
                       onChange={(e) => handleInputChange('permissionProfile', e.target.value)}
                       className="form-control"
                     >
-                      <option value="starter">Starter Profile</option>
-                      <option value="growth">Growth Profile</option>
-                      <option value="scale">Scale Profile</option>
+                      <option value="free_trial">Free Trial</option>
+                      <option value="growth">Growth</option>
+                      <option value="premium">Premium</option>
                       <option value="custom">Custom Configuration</option>
                     </select>
                   </div>

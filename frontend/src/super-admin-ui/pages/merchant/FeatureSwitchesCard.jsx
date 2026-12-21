@@ -7,6 +7,13 @@ import api, { errorMessage } from '../../lib/saApi';
 // Each endpoint flips the value, so the switch only sends when it differs.
 const FEATURES = [
   {
+    key: 'isTestAccount',
+    path: 'toggle-test-account',
+    label: 'Test account',
+    desc: 'Leaves this workspace out of merchant counts, revenue and payment flags',
+    read: (u) => Boolean(u?.isTestAccount)
+  },
+  {
     key: 'webBotEnabled',
     path: 'toggle-web-bot',
     label: 'WhatsApp Web (QR) connection',
@@ -48,7 +55,7 @@ export default function FeatureSwitchesCard({ userId, user, onUserChange, onNoti
   };
 
   return (
-    <Card title="Features">
+    <Card title="Account switches">
       {FEATURES.map((feature) => (
         <div className="sa-setting-row" key={feature.key}>
           <div>

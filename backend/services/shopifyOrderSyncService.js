@@ -86,6 +86,13 @@ class ShopifyOrderSyncService {
       throw new Error('Shopify order is missing an external order ID');
     }
 
+    const { withExternalOrderLock } = require('./externalOrderLock');
+    return withExternalOrderLock(adminId, mappedData.externalOrderId, () =>
+      this.saveSyncedOrder({ integration, mappedData, adminId, shopifyOrder })
+    );
+  }
+
+  async saveSyncedOrder({ integration, mappedData, adminId, shopifyOrder }) {
     let order = await Order.findOne({
       externalOrderId: mappedData.externalOrderId,
       admin: adminId

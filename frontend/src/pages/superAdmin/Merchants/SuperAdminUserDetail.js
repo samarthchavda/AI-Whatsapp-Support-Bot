@@ -37,17 +37,9 @@ const getRoleBadgeStyle = (role) => {
 };
 
 const ALL_PLAN_OPTIONS = [
-  // Legacy Shopify/WooCommerce plans are hidden from manual assignment for now.
-  // { value: 'starter', label: 'Starter Plan (₹1,499/mo)', category: 'Kwickbot CRM' },
-  // { value: 'growth', label: 'Growth Plan (₹2,999/mo)', category: 'Kwickbot CRM' },
-  // { value: 'scale', label: 'Scale Enterprise (₹5,999/mo)', category: 'Kwickbot CRM' },
-  { value: 'crm_connect', label: 'CRM Connect (₹2,999/mo)', category: 'CRM Integration' },
-  { value: 'crm_automation', label: 'CRM Automation (₹5,999/mo)', category: 'CRM Integration' },
-  { value: 'crm_enterprise', label: 'CRM Enterprise (₹9,999/mo)', category: 'CRM Integration' },
-  { value: 'api_starter', label: 'API Starter (₹1,999/mo)', category: 'WhatsApp API' },
-  { value: 'api_growth', label: 'API Growth (₹4,999/mo)', category: 'WhatsApp API' },
-  { value: 'api_enterprise', label: 'API Enterprise (₹8,999/mo)', category: 'WhatsApp API' },
-  { value: 'custom_automation', label: 'Custom Automation (Custom)', category: 'Enterprise Custom' }
+  { value: 'free_trial', label: 'Free Trial (₹0)', category: 'E-commerce' },
+  { value: 'growth', label: 'Growth (₹1,499/mo)', category: 'E-commerce' },
+  { value: 'premium', label: 'Premium (₹2,999/mo)', category: 'E-commerce' }
 ];
 
 export default function SuperAdminUserDetail() {

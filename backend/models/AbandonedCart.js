@@ -55,6 +55,19 @@ const abandonedCartSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  // Automatic reminder retries: at most 3 tries, spaced out
+  reminderAttempts: {
+    type: Number,
+    default: 0
+  },
+  nextReminderAt: {
+    type: Date,
+    default: null
+  },
+  lastReminderError: {
+    type: String,
+    default: null
+  },
   abandonedAt: {
     type: Date,
     default: Date.now,

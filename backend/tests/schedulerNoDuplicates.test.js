@@ -70,8 +70,20 @@ describe('scheduled jobs never run twice', () => {
     await scheduler.checkAbandonedCarts();
     expect(mockCart.updateOne).toHaveBeenCalledWith(
       { _id: 'c2', status: 'reminder_sent' },
-      expect.objectContaining({ $set: { status: 'abandoned' } })
+      expect.objectContaining({
+        $set: expect.objectContaining({ status: 'abandoned', reminderAttempts: 1, lastReminderError: 'template missing', nextReminderAt: expect.any(Date) })
+      })
     );
+  });
+
+  test('carts that used up their tries, or are waiting for the next one, are not picked again', async () => {
+    const scheduler = require('../services/broadcastScheduler');
+    mockCart.find.mockResolvedValue([]);
+    await scheduler.checkAbandonedCarts();
+    expect(mockCart.find).toHaveBeenCalledWith(expect.objectContaining({
+      reminderAttempts: { $not: { $gte: 3 } },
+      $or: [{ nextReminderAt: null }, { nextReminderAt: { $lte: expect.any(Date) } }]
+    }));
   });
 
   test('does not send reminders after the Shopify store disconnects', async () => {

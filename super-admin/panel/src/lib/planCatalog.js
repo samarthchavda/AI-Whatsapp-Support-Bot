@@ -2,10 +2,7 @@
 // Keys must match the model exactly.
 
 export const CATEGORIES = [
-  { value: 'kwickbot_crm', label: 'E-commerce' },
-  { value: 'crm_integration', label: 'CRM' },
-  { value: 'whatsapp_api', label: 'WhatsApp API' },
-  { value: 'enterprise_custom', label: 'Enterprise' }
+  { value: 'kwickbot_crm', label: 'E-commerce' }
 ];
 
 export const categoryLabel = (value) => CATEGORIES.find((c) => c.value === value)?.label || value;

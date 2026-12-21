@@ -6,6 +6,7 @@ import StatCard from '../../components/ui/StatCard';
 import EmptyState from '../../components/ui/EmptyState';
 import api, { errorMessage } from '../../lib/api';
 import { formatDate, formatINR, formatNumber } from '../../lib/format';
+import { trialEnded, trialNote } from '../../lib/trial';
 import { LEGACY_DASHBOARD_URL } from '../../lib/navigation';
 
 // Reads the same endpoints as the current super admin dashboard:
@@ -15,9 +16,13 @@ const STATUS_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'active', label: 'Active' },
   { id: 'trial', label: 'Trial' },
-  { id: 'inactive', label: 'Inactive' }
+  { id: 'trial_ended', label: 'Trial ended' },
+  { id: 'inactive', label: 'Inactive' },
+  { id: 'unpaid', label: 'No payment' }
 ];
 
+const STORE_NAMES = { shopify: 'Shopify', woocommerce: 'WooCommerce' };
+const storeLine = (stores = []) => (stores.length ? stores.map((s) => STORE_NAMES[s] || s).join(', ') : 'No store');
 const titleCase = (value = '') => value.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
 export default function Merchants() {
@@ -59,20 +64,24 @@ export default function Merchants() {
 
   const merchants = useMemo(() => (users || []).filter((u) => u.role !== 'super_admin'), [users]);
 
+  const realMerchants = useMemo(() => merchants.filter((m) => !m.isTestAccount), [merchants]);
+
   const byPlan = useMemo(() => {
     const counts = {};
-    merchants.forEach((m) => {
+    realMerchants.forEach((m) => {
       const key = m.subscriptionPlan || 'none';
       counts[key] = (counts[key] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [merchants]);
+  }, [realMerchants]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return merchants.filter((m) => {
       const status = m.subscriptionStatus || 'trial';
       const statusOk = statusFilter === 'all'
+        || (statusFilter === 'trial_ended' && trialEnded(m))
+        || (statusFilter === 'unpaid' && m.billingFlags?.activeWithoutPayment)
         || (statusFilter === 'inactive' ? ['inactive', 'cancelled', 'expired', 'suspended'].includes(status) : status === statusFilter);
       if (!statusOk) return false;
       if (!q) return true;
@@ -102,7 +111,7 @@ export default function Merchants() {
       <div className="grid-stats">
         <StatCard
           label="Merchants"
-          value={analytics?.totalUsers ?? merchants.length}
+          value={analytics?.totalUsers ?? realMerchants.length}
           meta={analytics ? `${formatNumber(analytics.recentSignups)} joined in the last 7 days` : undefined}
           loading={statsLoading}
           unavailable={!analytics && !loading && Boolean(error)}
@@ -116,8 +125,8 @@ export default function Merchants() {
         />
         <StatCard
           label="WhatsApp connected"
-          value={analytics?.totalActiveBots ?? merchants.filter((m) => m.whatsappConnected).length}
-          meta={`of ${formatNumber(analytics?.totalUsers ?? merchants.length)} merchants`}
+          value={analytics?.totalActiveBots ?? realMerchants.filter((m) => m.whatsappConnected).length}
+          meta={`of ${formatNumber(analytics?.totalUsers ?? realMerchants.length)} merchants`}
           loading={statsLoading}
           unavailable={!analytics && !loading && Boolean(error)}
         />
@@ -188,18 +197,42 @@ export default function Merchants() {
                       <td>
                         <div className="cell-title">{m.businessName || m.name || 'Unnamed store'}</div>
                         <div className="cell-meta">{m.email}</div>
+                        {m.isTestAccount && <div style={{ marginTop: 4 }}><span className="tag">Test account</span></div>}
                       </td>
-                      <td>{planLabel(m.subscriptionPlan || 'none')}</td>
-                      <td><span className="tag">{titleCase(m.subscriptionStatus || 'trial')}</span></td>
+                      <td>
+                        <div>{planLabel(m.subscriptionPlan || 'none')}</div>
+                        {m.billingFlags?.customPrice && (
+                          <div className="cell-meta">Custom price {formatINR(m.monthlyPrice || 0)}, list {formatINR(m.billingFlags.listPrice)}</div>
+                        )}
+                      </td>
+                      <td>
+                        <span className="tag">{titleCase(m.subscriptionStatus || 'trial')}</span>
+                        {trialNote(m) && (
+                          <div style={{ marginTop: 4 }}><span className="tag tag-warn">{trialNote(m)}</span></div>
+                        )}
+                        {m.billingFlags?.activeWithoutPayment && (
+                          <div style={{ marginTop: 4 }}><span className="tag tag-warn">No payment</span></div>
+                        )}
+                      </td>
                       <td>
                         <span className="cell-status">
                           <span className={`dot ${m.whatsappConnected ? 'is-on' : ''}`} aria-hidden="true" />
                           {m.whatsappConnected ? 'Connected' : 'Not connected'}
                         </span>
+                        <div className="cell-meta">{storeLine(m.connectedStores)}</div>
+                        {m.sharedWhatsappNumber && (
+                          <div style={{ marginTop: 4 }}><span className="tag tag-bad">Number on another account</span></div>
+                        )}
                       </td>
-                      <td className="num-col num">{formatNumber(m.monthlyConversationsCount || 0)}</td>
+                      <td className="num-col num">
+                        <div>{formatNumber(m.monthlyConversationsCount || 0)}</div>
+                        <div className="cell-meta">AI {formatNumber(m.totalMessagesProcessed || 0)}{m.aiReplyLimit > 0 ? ` / ${formatNumber(m.aiReplyLimit)}` : ''}</div>
+                      </td>
                       <td className="num-col num">{formatINR(Math.round(m.actualRevenue || 0))}</td>
-                      <td className="cell-meta-col">{formatDate(m.createdAt)}</td>
+                      <td className="cell-meta-col">
+                        <div>{formatDate(m.createdAt)}</div>
+                        <div className="cell-meta">{m.lastLogin ? `Seen ${formatDate(m.lastLogin)}` : 'Never logged in'}</div>
+                      </td>
                       <td>
                         <Link
                           className="btn btn-ghost btn-icon btn-sm"
@@ -235,7 +268,7 @@ export default function Merchants() {
                     <span className="num secondary">{formatNumber(count)}</span>
                   </div>
                   <div className={`bar ${index === 0 ? 'is-lead' : ''}`}>
-                    <span style={{ width: `${Math.max(4, Math.round((count / merchants.length) * 100))}%` }} />
+                    <span style={{ width: `${Math.max(4, Math.round((count / realMerchants.length) * 100))}%` }} />
                   </div>
                 </li>
               ))}

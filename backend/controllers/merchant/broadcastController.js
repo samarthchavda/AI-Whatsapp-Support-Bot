@@ -64,7 +64,7 @@ exports.createBroadcast = async (req, res) => {
       await removeUploadedFiles(req);
       return res.status(403).json({
         success: false,
-        error: 'Abandoned-cart audiences are not included in the Starter plan.'
+        error: 'Abandoned-cart audiences are not included in your plan.'
       });
     }
     if (preview && (recipientSource !== 'csv' || req.body.reuseFromId || scheduledFor)) {
@@ -91,7 +91,7 @@ exports.createBroadcast = async (req, res) => {
       if (req.file) await fs.unlink(req.file.path).catch(() => {});
       return res.status(403).json({
         success: false,
-        error: `You have reached your monthly broadcast campaign limit (${campaignsUsed}/${maxCampaigns}). Please upgrade to the Scale plan for unlimited campaigns.`
+        error: `You have reached your monthly broadcast campaign limit (${campaignsUsed}/${maxCampaigns}). Upgrade your plan in Billing to send more campaigns.`
       });
     }
 

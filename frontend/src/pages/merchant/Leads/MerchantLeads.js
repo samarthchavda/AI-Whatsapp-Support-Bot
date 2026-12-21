@@ -17,7 +17,7 @@ const MerchantLeads = ({ admin }) => {
     // Check client-side plan gating first
     if (admin && admin.subscriptionPlan === 'starter') {
       setIsRestricted(true);
-      setRestrictedMessage('WhatsApp Product Leads CRM is exclusively available on Growth and Scale plans.');
+      setRestrictedMessage('WhatsApp Product Leads CRM is available on the Premium plan.');
       setLoading(false);
       return;
     }
@@ -89,7 +89,7 @@ const MerchantLeads = ({ admin }) => {
         </div>
       </div>
 
-      {/* Plan Gating Banner for Starter Plan */}
+      {/* Plan gating banner */}
       {isRestricted ? (
         <div className="leads-restricted-card">
           <div className="restricted-icon-box">
@@ -97,7 +97,7 @@ const MerchantLeads = ({ admin }) => {
           </div>
           <h2 className="restricted-title">WhatsApp Product Leads CRM</h2>
           <p className="restricted-description">
-            {restrictedMessage || 'This feature is exclusively available on Growth and Scale plans. Upgrade now to view live WhatsApp product leads, customer phone numbers, and inquiry histories.'}
+            {restrictedMessage || 'This feature is available on the Premium plan. Upgrade now to view live WhatsApp product leads, customer phone numbers, and inquiry histories.'}
           </p>
           <Link to="/dashboard/billing" className="upgrade-plan-btn">
             <FaCrown /> Upgrade to Growth Plan

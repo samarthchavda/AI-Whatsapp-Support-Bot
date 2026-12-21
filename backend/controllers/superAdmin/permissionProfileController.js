@@ -146,11 +146,8 @@ exports.getCanonicalMetadata = async (req, res) => {
         pageGroups,
         permissionGroups,
         categories: [
-          { id: 'kwickbot_crm', name: 'Kwickbot CRM' },
-          { id: 'crm_integration', name: 'CRM Integration' },
-          { id: 'whatsapp_api', name: 'WhatsApp API' },
-          { id: 'enterprise_custom', name: 'Enterprise Custom' },
-          { id: 'system', name: 'System / Custom' }
+          { id: 'kwickbot_crm', name: 'E-commerce' },
+          { id: 'system', name: 'Custom' }
         ]
       }
     });

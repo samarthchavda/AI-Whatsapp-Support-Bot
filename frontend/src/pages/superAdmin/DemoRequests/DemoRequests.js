@@ -9,7 +9,7 @@ const CATEGORY_LABELS = {
   enterprise_custom: 'Enterprise & Custom'
 };
 
-const isLegacyEcommercePlan = (plan) => ['starter', 'growth', 'scale'].includes(String(plan?.name || '').toLowerCase());
+const isRetiredPlan = (plan) => !['free_trial', 'growth', 'premium'].includes(String(plan?.name || '').toLowerCase());
 
 const monthlyEquivalent = (plan, cycle) => {
   if (!plan) return 0;
@@ -30,7 +30,7 @@ function DemoRequests() {
   const [plansError, setPlansError] = useState('');
   const [approvalConfig, setApprovalConfig] = useState({
     pricingPlanId: '',
-    subscriptionPlan: 'starter',
+    subscriptionPlan: 'free_trial',
     billingCycle: 'monthly',
     subscriptionStatus: 'trial',
     monthlyPrice: 1499,
@@ -46,10 +46,10 @@ function DemoRequests() {
     const fetchPlans = async () => {
       try {
         const response = await api.get('/super-admin/plans');
-        const availablePlans = (response.data.data || []).filter((plan) => plan.isActive !== false && !isLegacyEcommercePlan(plan));
+        const availablePlans = (response.data.data || []).filter((plan) => plan.isActive !== false && !isRetiredPlan(plan));
         setPlans(availablePlans);
         setPlansError('');
-        const defaultPlan = availablePlans.find((plan) => plan.name === 'crm_connect') || availablePlans[0];
+        const defaultPlan = availablePlans.find((plan) => plan.name === 'free_trial') || availablePlans[0];
         if (defaultPlan) configureApprovalPlan(defaultPlan._id, 'monthly', availablePlans);
       } catch (error) {
         console.error('Error fetching pricing plans:', error);
@@ -662,7 +662,7 @@ function DemoRequests() {
                         <button
                           onClick={() => {
                             setSelectedRequest(request);
-                            const starter = plans.find((plan) => plan.name === 'starter') || plans[0];
+                            const starter = plans.find((plan) => plan.name === 'free_trial') || plans[0];
                             if (starter) configureApprovalPlan(starter._id, 'monthly');
                             setShowModal(true);
                           }}

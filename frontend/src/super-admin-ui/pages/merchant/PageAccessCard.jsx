@@ -12,7 +12,7 @@ import api, { errorMessage } from '../../lib/saApi';
 // plus allowedPages, minus deniedPages. Saved with PUT /super-admin/users/:id/effective-access.
 const GROUP_LABELS = {
   kwickbot_crm: 'E-commerce pages',
-  crm_integration: 'CRM pages',
+  crm_integration: 'WhatsApp pages',
   whatsapp_api: 'WhatsApp API pages',
   account_shared: 'Account pages'
 };

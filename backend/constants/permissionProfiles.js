@@ -1,4 +1,5 @@
 const { CANONICAL_PERMISSIONS } = require('./permissions');
+const { FREE_TRIAL_PLAN, PREMIUM_PLAN } = require('../config/standardPlans');
 
 /**
  * Standard Permission Profiles Mapping
@@ -227,6 +228,11 @@ const PERMISSION_PROFILES = {
     ]
   }
 };
+
+// The other two current plans: their own pages, with the same permissions as Growth.
+// The older profiles above stay only as fallbacks for accounts that still name them.
+PERMISSION_PROFILES.free_trial = { pages: [...FREE_TRIAL_PLAN.allowedPages], permissions: [...PERMISSION_PROFILES.growth.permissions] };
+PERMISSION_PROFILES.premium = { pages: [...PREMIUM_PLAN.allowedPages], permissions: [...PERMISSION_PROFILES.growth.permissions] };
 
 // Aliases for backward compatibility with legacy seeded profiles
 PERMISSION_PROFILES.crm_basic = PERMISSION_PROFILES.crm_connect;

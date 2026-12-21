@@ -1,117 +1,20 @@
 const mongoose = require('mongoose');
 const PermissionProfile = require('../../models/PermissionProfile');
 const { PERMISSION_PROFILES } = require('../../constants/permissionProfiles');
+const { STANDARD_PLANS } = require('../../config/standardPlans');
 require('dotenv').config({ path: require('path').resolve(__dirname, '../../../.env') });
 
-const DEFAULT_PROFILES_META = [
-  {
-    key: 'starter',
-    name: 'Starter CRM Profile',
-    description: 'Basic access for Starter Plan merchants: Conversations, Knowledge Base, and Settings.',
-    category: 'kwickbot_crm',
-    isSystemDefault: true,
-    pages: PERMISSION_PROFILES.starter.pages,
-    permissions: PERMISSION_PROFILES.starter.permissions,
-    features: { dashboardAccess: true, conversations: true, knowledgeBase: true, whatsappConnection: true }
-  },
-  {
-    key: 'growth',
-    name: 'Growth CRM Profile',
-    description: 'E-commerce Growth access: recovery, analytics, templates, broadcasts, and developer API.',
-    category: 'kwickbot_crm',
-    isSystemDefault: true,
-    pages: PERMISSION_PROFILES.growth.pages,
-    permissions: PERMISSION_PROFILES.growth.permissions,
-    features: { dashboardAccess: true, conversations: true, knowledgeBase: true, whatsappConnection: true, broadcasts: true, advancedAnalytics: true, humanHandoff: true, developerApi: true, apiKeys: true, customWebhooks: true }
-  },
-  {
-    key: 'scale',
-    name: 'Scale Enterprise CRM Profile',
-    description: 'Full CRM access: Orders, Leads, Product catalog, and Developer API Keys.',
-    category: 'kwickbot_crm',
-    isSystemDefault: true,
-    pages: PERMISSION_PROFILES.scale.pages,
-    permissions: PERMISSION_PROFILES.scale.permissions,
-    features: { dashboardAccess: true, conversations: true, knowledgeBase: true, whatsappConnection: true, broadcasts: true, advancedAnalytics: true, humanHandoff: true, internalOrders: true, internalLeads: true, developerApi: true, apiKeys: true }
-  },
-  {
-    key: 'crm_connect',
-    name: 'CRM Connect Profile',
-    description: 'WhatsApp messaging and Live Chat access.',
-    category: 'crm_integration',
-    isSystemDefault: true,
-    pages: PERMISSION_PROFILES.crm_connect.pages,
-    permissions: PERMISSION_PROFILES.crm_connect.permissions,
-    features: {
-      dashboardAccess: true,
-      conversations: true,
-      whatsappConnection: true,
-      aiAutomation: true,
-      knowledgeBase: true,
-      humanHandoff: true
-    }
-  },
-  {
-    key: 'crm_automation',
-    name: 'CRM Automation Profile',
-    description: 'WhatsApp messaging, templates, broadcasts, and Live Chat access.',
-    category: 'crm_integration',
-    isSystemDefault: true,
-    pages: PERMISSION_PROFILES.crm_automation.pages,
-    permissions: PERMISSION_PROFILES.crm_automation.permissions,
-    features: { broadcasts: true, failedEventReplay: true, whatsappConnection: true }
-  },
-  {
-    key: 'crm_enterprise',
-    name: 'CRM Enterprise Profile',
-    description: 'WhatsApp messaging, developer webhooks, and dedicated SLA.',
-    category: 'crm_integration',
-    isSystemDefault: true,
-    pages: PERMISSION_PROFILES.crm_enterprise.pages,
-    permissions: PERMISSION_PROFILES.crm_enterprise.permissions,
-    features: { customWebhooks: true, failedEventReplay: true, whatsappConnection: true, customSla: true }
-  },
-  {
-    key: 'api_starter',
-    name: 'API Starter Profile',
-    description: 'Essential REST API access: API Keys, Template dispatch, Webhook configuration, and Logs.',
-    category: 'whatsapp_api',
-    isSystemDefault: true,
-    pages: PERMISSION_PROFILES.api_starter.pages,
-    permissions: PERMISSION_PROFILES.api_starter.permissions,
-    features: { developerApi: true, apiKeys: true, customWebhooks: true }
-  },
-  {
-    key: 'api_growth',
-    name: 'API Growth Profile',
-    description: 'High-volume REST API access with failed webhook retries and extended log retention.',
-    category: 'whatsapp_api',
-    isSystemDefault: true,
-    pages: PERMISSION_PROFILES.api_growth.pages,
-    permissions: PERMISSION_PROFILES.api_growth.permissions,
-    features: { developerApi: true, apiKeys: true, customWebhooks: true, failedEventReplay: true }
-  },
-  {
-    key: 'api_enterprise',
-    name: 'API Enterprise Profile',
-    description: 'Uncapped developer API throughput, dedicated webhook delivery workers, and SLA guarantee.',
-    category: 'whatsapp_api',
-    isSystemDefault: true,
-    pages: PERMISSION_PROFILES.api_enterprise.pages,
-    permissions: PERMISSION_PROFILES.api_enterprise.permissions,
-    features: { developerApi: true, apiKeys: true, customWebhooks: true, failedEventReplay: true, dedicatedSupport: true, customSla: true }
-  },
-  {
-    key: 'custom_automation',
-    name: 'Custom Automation Profile',
-    description: 'Deny-by-default custom profile configured individually per enterprise contract.',
-    category: 'enterprise_custom',
-    isSystemDefault: true,
-    pages: [],
-    permissions: [],
-    features: {}
-  }
-];
+// One profile per current plan, with the same pages and features as the plan
+const DEFAULT_PROFILES_META = STANDARD_PLANS.map((plan) => ({
+  key: plan.permissionProfile,
+  name: plan.displayName,
+  description: `The pages and features of the ${plan.displayName.replace(/ Plan$/, '')} plan.`,
+  category: plan.category,
+  isSystemDefault: true,
+  pages: [...plan.allowedPages],
+  permissions: PERMISSION_PROFILES[plan.permissionProfile].permissions,
+  features: { ...plan.features }
+}));
 
 async function seedProfiles(dryRun = false) {
   const isDirectRun = require.main === module;

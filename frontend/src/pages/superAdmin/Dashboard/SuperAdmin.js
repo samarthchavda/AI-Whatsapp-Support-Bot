@@ -39,7 +39,7 @@ const CATEGORY_LABELS = {
   enterprise_custom: 'Enterprise & Custom'
 };
 
-const isLegacyEcommercePlan = (plan) => ['starter', 'growth', 'scale'].includes(String(plan?.name || '').toLowerCase());
+const isRetiredPlan = (plan) => !['free_trial', 'growth', 'premium'].includes(String(plan?.name || '').toLowerCase());
 
 const getPlanMonthlyEquivalent = (plan, cycle = 'monthly') => {
   if (!plan) return 0;
@@ -55,7 +55,7 @@ const emptyMerchantForm = {
   password: '',
   role: 'admin',
   pricingPlanId: '',
-  subscriptionPlan: 'starter',
+  subscriptionPlan: 'free_trial',
   billingCycle: 'monthly',
   subscriptionStatus: 'trial',
   monthlyPrice: 1499,
@@ -157,12 +157,12 @@ function SuperAdmin() {
 
       try {
         const plansRes = await getSuperAdminPlans();
-        const availablePlans = (plansRes.data.data || []).filter((plan) => plan.isActive !== false && !isLegacyEcommercePlan(plan));
+        const availablePlans = (plansRes.data.data || []).filter((plan) => plan.isActive !== false && !isRetiredPlan(plan));
         setPlans(availablePlans);
         setPlansError(availablePlans.length === 0 ? 'No active pricing plans are available.' : '');
         setNewUser((current) => {
           if (current.pricingPlanId || availablePlans.length === 0) return current;
-          const defaultPlan = availablePlans.find((plan) => plan.name === 'crm_connect') || availablePlans[0];
+          const defaultPlan = availablePlans.find((plan) => plan.name === 'free_trial') || availablePlans[0];
           const defaultCycle = defaultPlan.allowedBillingCycles?.includes('monthly') ? 'monthly' : (defaultPlan.allowedBillingCycles?.[0] || 'monthly');
           return {
             ...current,
@@ -248,7 +248,7 @@ function SuperAdmin() {
       );
       alert('Merchant created successfully!');
       setShowAddUserModal(false);
-      const defaultPlan = plans.find((plan) => plan.name === 'starter') || plans[0];
+      const defaultPlan = plans.find((plan) => plan.name === 'free_trial') || plans[0];
       const defaultCycle = defaultPlan?.allowedBillingCycles?.includes('monthly') ? 'monthly' : (defaultPlan?.allowedBillingCycles?.[0] || 'monthly');
       setNewUser({
         ...emptyMerchantForm,

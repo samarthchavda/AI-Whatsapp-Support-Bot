@@ -315,6 +315,13 @@ class WebhookService {
       throw new Error('External order ID is required');
     }
 
+    const { withExternalOrderLock } = require('./externalOrderLock');
+    return withExternalOrderLock(adminId, mappedData.externalOrderId, () =>
+      this.saveWebhookOrder({ data, mappedData, adminId, startTime })
+    );
+  }
+
+  async saveWebhookOrder({ data, mappedData, adminId, startTime }) {
     // Check if order already exists
     let order = await Order.findOne({ 
       externalOrderId: mappedData.externalOrderId, 
@@ -330,6 +337,7 @@ class WebhookService {
       isUpdate = true;
       oldStatus = order.status;
       oldPaymentStatus = order.paymentStatus;
+      const oldTotalAmount = order.totalAmount || 0;
 
       // Update existing order details
       if (mappedData.status && !this.isStatusDowngrade(oldStatus, mappedData.status)) {
@@ -359,7 +367,7 @@ class WebhookService {
 
       // If totalAmount changed, adjust customer spent stats
       if (mappedData.totalAmount !== undefined && mappedData.totalAmount !== null && customer) {
-        const spentDiff = mappedData.totalAmount - (order.totalAmount || 0);
+        const spentDiff = mappedData.totalAmount - oldTotalAmount;
         if (spentDiff !== 0) {
           customer.totalSpent += spentDiff;
           await customer.save();

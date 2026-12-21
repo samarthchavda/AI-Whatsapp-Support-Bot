@@ -20,18 +20,15 @@ import {
 import './PermissionProfiles.css';
 
 const CATEGORY_MAP = {
-  kwickbot_crm: { label: 'Kwickbot CRM', color: '#1677ff', bg: 'rgba(22, 119, 255, 0.1)' },
-  crm_integration: { label: 'CRM Integration', color: '#0d9488', bg: 'rgba(13, 148, 136, 0.1)' },
-  whatsapp_api: { label: 'WhatsApp API', color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.1)' },
-  enterprise_custom: { label: 'Enterprise Custom', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.1)' },
-  system: { label: 'System Profile', color: '#6b7280', bg: 'rgba(107, 114, 128, 0.1)' }
+  kwickbot_crm: { label: 'E-commerce', color: '#1677ff', bg: 'rgba(22, 119, 255, 0.1)' },
+  system: { label: 'Custom', color: '#6b7280', bg: 'rgba(107, 114, 128, 0.1)' }
 };
 
 const INITIAL_FORM_DATA = {
   name: '',
   key: '',
   description: '',
-  category: 'crm_integration',
+  category: 'kwickbot_crm',
   pages: [],
   permissions: [],
   features: {},
@@ -295,7 +292,7 @@ export default function PermissionProfiles() {
             Dynamic Permission Profiles
           </h1>
           <p className="prof-subtitle">
-            Configure reusable granular access profiles, modular allowed pages, and capability presets across Kwickbot CRM, CRM Integration, and WhatsApp API plans.
+            Which dashboard pages and permissions each plan or merchant gets.
           </p>
         </div>
         <div className="prof-header-actions">
@@ -605,7 +602,7 @@ export default function PermissionProfiles() {
                         )}
                       </div>
                       <div className="prof-form-group">
-                        <label>Solution Category</label>
+                        <label>Category</label>
                         <select
                           value={formData.category}
                           onChange={(e) => setFormData(prev => ({ ...prev, category: e.target.value }))}

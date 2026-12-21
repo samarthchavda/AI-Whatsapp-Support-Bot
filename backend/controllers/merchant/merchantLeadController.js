@@ -13,7 +13,7 @@ exports.getLeads = async (req, res) => {
       return res.status(403).json({
         success: false,
         error: 'PLAN_RESTRICTED',
-        message: 'WhatsApp Product Leads CRM is exclusively available on Growth and Scale plans. Upgrade your plan to unlock full lead management.',
+        message: 'WhatsApp Product Leads is available on the Premium plan. Upgrade in Billing to manage leads.',
         plan: req.admin.subscriptionPlan
       });
     }

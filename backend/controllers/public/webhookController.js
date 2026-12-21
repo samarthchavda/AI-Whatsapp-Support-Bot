@@ -147,7 +147,7 @@ async function processWebhookChange(entry, changes) {
         const Admin = require('../../models/Admin');
         const { encrypt } = require('../../services/whatsappCredentialService');
         const encWaba = encrypt(wabaId, true);
-        const adminDoc = await Admin.findOne({
+        const matchedAdmins = await Admin.find({
           $or: [
             { whatsappBusinessAccountId: encWaba },
             { whatsappBusinessAccountId: wabaId },
@@ -155,11 +155,29 @@ async function processWebhookChange(entry, changes) {
           ]
         });
 
-        if (adminDoc) {
+        const isRemoval = ['PARTNER_REMOVED', 'ACCOUNT_OFFBOARDED', 'PARTNER_APP_UNINSTALLED'].includes(eventType);
+        const eventTime = Number(entry.time) > 0 ? Number(entry.time) * 1000 : null;
+        const lastConnected = (admin) => Math.max(0, ...(admin.whatsappConnections || [])
+          .filter(connection => String(connection.businessAccountId) === String(wabaId))
+          .map(connection => new Date(connection.connectedAt || 0).getTime() || 0));
+
+        // The same WABA can remain on an older account. A removal affects every
+        // account that uses it; a reconnect belongs only to the latest owner.
+        const adminDocs = isRemoval
+          ? matchedAdmins
+          : [...matchedAdmins].sort((a, b) => lastConnected(b) - lastConnected(a)).slice(0, 1);
+
+        for (const adminDoc of adminDocs) {
           const connections = adminDoc.whatsappConnections || [];
           const affectedConnections = connections.filter(connection => String(connection.businessAccountId) === String(wabaId));
           const primaryAffected = String(adminDoc.whatsappBusinessAccountId || '') === String(wabaId);
-          if (eventType === 'PARTNER_REMOVED' || eventType === 'ACCOUNT_OFFBOARDED') {
+          if (isRemoval) {
+            const connectedAt = Math.max(0, ...affectedConnections.map(connection => new Date(connection.connectedAt || 0).getTime() || 0),
+              primaryAffected ? new Date(adminDoc.whatsappConnectedAt || 0).getTime() || 0 : 0);
+            // Meta can deliver an old removal after the merchant has already reconnected
+            if (eventTime && eventTime < connectedAt) continue;
+            const wasLive = affectedConnections.some(connection => connection.isActive !== false) || (primaryAffected && adminDoc.whatsappConnected === true);
+            if (!wasLive) continue;
             affectedConnections.forEach(connection => { connection.isActive = false; });
             if (primaryAffected || (!adminDoc.whatsappPhoneNumberId && affectedConnections.length)) {
               const nextConnection = connections.find(connection => connection.isActive !== false);
@@ -183,6 +201,10 @@ async function processWebhookChange(entry, changes) {
             if (global.io) {
               global.io.emit('whatsapp_status_updated', { adminId: adminDoc._id, connected: adminDoc.whatsappConnected });
             }
+            const lostNumber = affectedConnections[0]?.displayPhoneNumber || null;
+            require('../../services/whatsappOfflineAlert').sendWhatsappOfflineAlert(adminDoc, {
+              reason: `Meta removed Kwickbot's access to ${lostNumber || 'your WhatsApp number'}. Kwickbot cannot send or receive messages on it until you connect it again.`
+            }).catch(error => console.error('WhatsApp offline email failed:', error.message));
           } else if (eventType === 'ACCOUNT_RECONNECTED') {
             affectedConnections.forEach(connection => { connection.isActive = true; });
             if (primaryAffected || !adminDoc.whatsappConnected) {
@@ -750,24 +772,14 @@ async function handleStatusUpdate(status, matchedAdmin = null) {
     // WhatsApp automation message receipts (only matches automation sends)
     await require('../../services/automation/replies').recordMessageStatus(status);
 
-    // Update Broadcast recipient status if matching messageId or phone number
+    // Update the broadcast this message belongs to. Match the message id only:
+    // the same customer also gets order updates and replies outside broadcasts.
     const Broadcast = require('../../models/Broadcast');
-    const queryConditions = [];
-    if (messageId) queryConditions.push({ 'recipients.messageId': messageId });
-    if (recipientId) queryConditions.push({ 'recipients.phone': recipientId });
-
-    if (queryConditions.length > 0) {
-      const broadcast = await Broadcast.findOne({ $or: queryConditions }).sort({ createdAt: -1 });
+    if (messageId) {
+      const broadcast = await Broadcast.findOne({ 'recipients.messageId': messageId });
 
       if (broadcast) {
-        let recipientIndex = -1;
-        if (messageId) {
-          recipientIndex = broadcast.recipients.findIndex(r => r.messageId === messageId);
-        }
-        if (recipientIndex === -1 && recipientId) {
-          const normRecipient = recipientId.toString().replace(/\D/g, '');
-          recipientIndex = broadcast.recipients.findIndex(r => (r.phone || '').replace(/\D/g, '') === normRecipient);
-        }
+        const recipientIndex = broadcast.recipients.findIndex(r => r.messageId === messageId);
 
         if (recipientIndex !== -1) {
           const recipient = broadcast.recipients[recipientIndex];

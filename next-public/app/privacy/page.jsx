@@ -93,7 +93,7 @@ export default function PrivacyPolicy() {
               <tr>
                 <td><strong>AI Token Usage</strong></td>
                 <td>Kwickbot</td>
-                <td>Gemini LLM token consumption. Starter plans include a generous quota; additional tokens are billed based on use.</td>
+                <td>Gemini LLM token consumption. Each plan includes a monthly quota; additional tokens are billed based on use.</td>
               </tr>
               <tr>
                 <td><strong>Meta API Charges</strong></td>

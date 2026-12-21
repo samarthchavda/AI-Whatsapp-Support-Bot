@@ -125,13 +125,13 @@ export default function Plans() {
 
       <Card pad={false} className="table-card">
         <div className="table-toolbar">
-          <div className="segmented" role="group" aria-label="Filter by type">
+          {CATEGORIES.length > 1 && <div className="segmented" role="group" aria-label="Filter by type">
             {[{ value: 'all', label: 'All' }, ...CATEGORIES].map((c) => (
               <button key={c.value} type="button" className={category === c.value ? 'is-active' : ''} aria-pressed={category === c.value} onClick={() => setCategory(c.value)}>
                 {c.label}
               </button>
             ))}
-          </div>
+          </div>}
           <Button variant="ghost" size="sm" onClick={() => showArchived(archived === null)}>
             {archived === null ? 'Show archived' : 'Back to plans'}
           </Button>

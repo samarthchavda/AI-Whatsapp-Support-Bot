@@ -6,6 +6,8 @@ jest.mock('../services/whatsappCloudAPI', () => ({
 jest.mock('../services/aiService', () => ({
   processMessage: jest.fn().mockResolvedValue({ message: 'AI response' })
 }));
+const mockOfflineAlert = jest.fn().mockResolvedValue(undefined);
+jest.mock('../services/whatsappOfflineAlert', () => ({ sendWhatsappOfflineAlert: (...args) => mockOfflineAlert(...args) }));
 jest.mock('../services/webhookRelayService', () => ({
   relayIncomingMessage: jest.fn().mockResolvedValue({})
 }));
@@ -59,7 +61,7 @@ describe('WhatsApp Coexistence Integration Tests', () => {
       whatsappStatus: 'connected',
       save: jest.fn().mockResolvedValue(true)
     };
-    mockAdminFindOne.mockResolvedValue(mockAdmin);
+    mockAdminFind.mockResolvedValue([mockAdmin]);
 
     const req = {
       method: 'POST',
@@ -94,6 +96,7 @@ describe('WhatsApp Coexistence Integration Tests', () => {
     expect(mockAdmin.whatsappConnected).toBe(false);
     expect(mockAdmin.whatsappStatus).toBe('disconnected');
     expect(mockAdmin.save).toHaveBeenCalled();
+    expect(mockOfflineAlert).toHaveBeenCalledWith(mockAdmin, expect.objectContaining({ reason: expect.stringContaining('Meta removed') }));
   });
 
   test('offboarding a secondary WABA keeps the primary number connected', async () => {
@@ -108,7 +111,7 @@ describe('WhatsApp Coexistence Integration Tests', () => {
       ],
       save: jest.fn().mockResolvedValue(true)
     };
-    mockAdminFindOne.mockResolvedValue(mockAdmin);
+    mockAdminFind.mockResolvedValue([mockAdmin]);
     const res = makeResponse();
 
     await handleWebhook({ method: 'POST', body: { object: 'whatsapp_business_account', entry: [{
@@ -133,7 +136,7 @@ describe('WhatsApp Coexistence Integration Tests', () => {
       ],
       save: jest.fn().mockResolvedValue(true)
     };
-    mockAdminFindOne.mockResolvedValue(mockAdmin);
+    mockAdminFind.mockResolvedValue([mockAdmin]);
     const res = makeResponse();
 
     await handleWebhook({ method: 'POST', body: { object: 'whatsapp_business_account', entry: [{
@@ -144,6 +147,49 @@ describe('WhatsApp Coexistence Integration Tests', () => {
     expect(mockAdmin.whatsappPhoneNumberId).toBe('phone-secondary');
     expect(mockAdmin.whatsappAccessToken).toBe('second-token');
     expect(mockAdmin.whatsappConnections[0].isActive).toBe(false);
+  });
+
+  const wabaEvent = (event, time) => ({ method: 'POST', body: { object: 'whatsapp_business_account', entry: [{
+    id: 'waba-x', time, changes: [{ field: 'account_update', value: { event, waba_info: { waba_id: 'waba-x' } } }]
+  }] } });
+  const accountOn = (id, connected, connectedAt) => ({
+    _id: id,
+    whatsappBusinessAccountId: 'waba-x',
+    whatsappPhoneNumberId: 'phone-x',
+    whatsappConnected: connected,
+    whatsappConnectedAt: connectedAt,
+    whatsappConnections: [{ phoneNumberId: 'phone-x', businessAccountId: 'waba-x', isActive: connected, connectedAt }],
+    save: jest.fn().mockResolvedValue(true)
+  });
+
+  test.each(['PARTNER_REMOVED', 'PARTNER_APP_UNINSTALLED'])('%s disconnects the live account, not the older one', async (event) => {
+    const older = accountOn('older', false, new Date('2026-09-01'));
+    const live = accountOn('live', true, new Date('2026-12-06'));
+    mockAdminFind.mockResolvedValue([older, live]);
+
+    await handleWebhook(wabaEvent(event, Date.parse('2026-12-11') / 1000), makeResponse());
+
+    expect(live.whatsappConnected).toBe(false);
+    expect(live.save).toHaveBeenCalled();
+    expect(older.save).not.toHaveBeenCalled();
+    expect(mockOfflineAlert).toHaveBeenCalledTimes(1);
+  });
+
+  test('a removal that is older than the current connection is ignored', async () => {
+    const live = accountOn('live', true, new Date('2026-12-12'));
+    mockAdminFind.mockResolvedValue([live]);
+    await handleWebhook(wabaEvent('PARTNER_REMOVED', Date.parse('2026-12-11') / 1000), makeResponse());
+    expect(live.whatsappConnected).toBe(true);
+    expect(live.save).not.toHaveBeenCalled();
+  });
+
+  test('a reconnect goes to the latest owner only', async () => {
+    const older = accountOn('older', false, new Date('2026-09-01'));
+    const latest = accountOn('latest', false, new Date('2026-12-06'));
+    mockAdminFind.mockResolvedValue([older, latest]);
+    await handleWebhook(wabaEvent('ACCOUNT_RECONNECTED', Date.now() / 1000), makeResponse());
+    expect(latest.whatsappConnected).toBe(true);
+    expect(older.save).not.toHaveBeenCalled();
   });
 
   test('2. Handles smb_message_echoes webhook from mobile WhatsApp Business app and pauses bot', async () => {

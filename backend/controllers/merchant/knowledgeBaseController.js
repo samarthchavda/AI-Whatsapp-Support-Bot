@@ -462,7 +462,7 @@ exports.ingestURL = async (req, res) => {
     if (normalizePlanName(req.admin.subscriptionPlan) === 'starter') {
       return res.status(403).json({
         success: false,
-        error: 'The Starter plan supports one PDF knowledge base document only.'
+        error: 'Your plan supports one PDF knowledge base document only.'
       });
     }
     const { title, url, description } = req.body;

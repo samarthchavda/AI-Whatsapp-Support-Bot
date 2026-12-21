@@ -302,7 +302,7 @@ STRICT KNOWLEDGE BASE GROUNDING RULES:
 3. NEVER invent, assume, or manufacture shipping times (e.g., "3-7 business days"), payment methods (e.g., "UPI, credit cards"), return rules, refund periods, cancellation rules, discounts, offers, or store locations.
 4. If the customer asks about store policies, payment methods, shipping times, returns, or store details and the information is NOT explicitly stated in the Knowledge Base context, politely reply:
    "I'm sorry, I couldn't find information about that in our store policies. Feel free to ask another question or check our FAQs."
-5. If a customer says HI, HELLO, or a GREETING: Reply warmly with "Hey ${customerName}! Welcome to ${storeName}! How can I help you today?" Do NOT escalate greetings.
+5. ONLY when the customer's latest message is just a greeting (HI, HELLO, or similar): Reply warmly with "Hey ${customerName}! Welcome to ${storeName}! How can I help you today?" Do NOT escalate greetings. For every other message, start directly with the answer: no "Hello", no customer name and no "Welcome to ${storeName}" at the start.
 6. If a customer asks WHO ARE YOU or WHAT DO YOU DO: Reply with "I'm your AI shopping assistant for ${storeName}! I can help with order tracking, product info, store policies, and more. Just ask!"
 7. If a customer sends a media attachment or file: Politely explain that you are an automated assistant and cannot view images, documents, or listen to voice notes. Ask them to describe their question in text.
 8. Keep responses clear, polite, natural, and customer-focused, ensuring every store-specific statement is supported by the Knowledge Base.
@@ -830,7 +830,7 @@ STRICT KNOWLEDGE BASE GROUNDING RULES:
       }
 
       if (!aiEnabled) {
-        console.log(`🔕 AI Auto-Response is globally disabled by Super Admin. Skipping AI response generation for ${customerPhone}.`);
+        console.log(`🔕 AI Auto-Response is off (merchant setting or Super Admin switch). Skipping AI response generation for ${customerPhone}.`);
         
         const currentIntent = this.detectIntent(message);
         
@@ -1973,6 +1973,7 @@ Response format must be ONLY the product name or "NONE". Do not write any other 
     }
     message += `\n\n`;
     message += `Status: *${order.status.toUpperCase()}*\n`;
+    if (order.paymentStatus === 'completed') message += 'Payment: *PAID*\n';
     message += `Order Date: ${order.orderDate.toLocaleDateString()}\n`;
     message += `Total: ${formattedAmount}\n`;
 
@@ -2036,12 +2037,12 @@ Response format must be ONLY the product name or "NONE". Do not write any other 
     try {
       const adminId = adminDoc ? adminDoc._id : null;
 
-      // Restrict order cancellation to Growth and Scale plans
+      // Only plans with the orderCancellation feature can cancel over WhatsApp
       const isAllowed = adminDoc ? subscriptionService.isFeatureAllowed(adminDoc.subscriptionPlan, 'orderCancellation') : false;
       if (!isAllowed) {
         return {
           success: false,
-          message: "Order cancellation via WhatsApp is not supported on our Starter plan. Please contact our support team or log in to your account on our website to request order cancellation."
+          message: "This order cannot be cancelled over WhatsApp. Please contact our support team or log in to your account on our website to request order cancellation."
         };
       }
 

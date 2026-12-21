@@ -125,13 +125,13 @@ export default function Plans() {
 
       <Card pad={false} className="sa-table-card">
         <div className="sa-table-toolbar">
-          <div className="sa-segmented" role="group" aria-label="Filter by type">
+          {CATEGORIES.length > 1 && <div className="sa-segmented" role="group" aria-label="Filter by type">
             {[{ value: 'all', label: 'All' }, ...CATEGORIES].map((c) => (
               <button key={c.value} type="button" className={category === c.value ? 'sa-is-active' : ''} aria-pressed={category === c.value} onClick={() => setCategory(c.value)}>
                 {c.label}
               </button>
             ))}
-          </div>
+          </div>}
           <Link to="/dashboard/super-admin/classic/plans" className="sa-btn sa-btn-ghost sa-btn-sm" style={{ marginLeft: 'auto' }}>Classic plan manager</Link>
           <Button variant="ghost" size="sm" onClick={() => showArchived(archived === null)}>
             {archived === null ? 'Show archived' : 'Back to plans'}

@@ -335,7 +335,7 @@ export default function ChatbotBuilder({ id, admin }) {
 
             <section className="cb-card">
               <div className="cb-card-head"><div><h2>Business knowledge</h2><p>The AI uses this to answer questions that don’t match a keyword.</p></div></div>
-              {!aiAllowed && <div className="cb-lock"><Lock size={13} style={{ verticalAlign: '-2px' }} /> AI answers from your business knowledge are on the Growth and Scale plans. Keyword replies, buttons, templates, order status and handover work on your plan. <Link to="/dashboard/billing">See plans</Link></div>}
+              {!aiAllowed && <div className="cb-lock"><Lock size={13} style={{ verticalAlign: '-2px' }} /> AI answers from your business knowledge are on the Growth and Premium plans. Keyword replies, buttons, templates, order status and handover work on your plan. <Link to="/dashboard/billing">See plans</Link></div>}
               <label className="cb-field">About your business
                 <textarea rows="4" maxLength={2000} value={form.about} disabled={!aiAllowed} onChange={(e) => update({ about: e.target.value })}
                   placeholder="We sell handmade cotton kurtas from Ahmedabad. Free shipping above ₹999. COD available across India. Delivery in 3–5 days." />
@@ -472,7 +472,7 @@ export default function ChatbotBuilder({ id, admin }) {
                     const locked = type.key === 'ai' && !aiAllowed;
                     return (
                       <button key={type.key} type="button" role="radio" aria-checked={ruleDraft.replyType === type.key} className={ruleDraft.replyType === type.key ? 'on' : ''} disabled={locked}
-                        title={locked ? 'AI answers are on the Growth and Scale plans' : type.hint} onClick={() => setRuleDraft({ ...ruleDraft, replyType: type.key })}>
+                        title={locked ? 'AI answers are on the Growth and Premium plans' : type.hint} onClick={() => setRuleDraft({ ...ruleDraft, replyType: type.key })}>
                         {locked ? <Lock size={14} /> : <Icon size={15} />}{type.label}
                       </button>
                     );

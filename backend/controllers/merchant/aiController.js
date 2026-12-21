@@ -18,6 +18,7 @@ exports.testMessage = async (req, res) => {
     // Associate the conversation with the authenticated admin
     const adminId = req.admin._id;
     let conversation = await Conversation.findOne({
+      admin: adminId,
       customerPhone,
       status: { $in: ['active', 'escalated'] }
     });
@@ -30,9 +31,6 @@ exports.testMessage = async (req, res) => {
         messages: [],
         status: 'active'
       });
-      await conversation.save();
-    } else if (!conversation.admin || conversation.admin.toString() !== adminId.toString()) {
-      conversation.admin = adminId;
       await conversation.save();
     }
 

@@ -66,6 +66,16 @@ const adminSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  // Kwickbot's own test workspaces: left out of merchant counts, revenue and payment flags
+  isTestAccount: {
+    type: Boolean,
+    default: false
+  },
+  // When the trial follow-up email was last sent from the admin panel
+  trialFollowUpSentAt: {
+    type: Date,
+    default: null
+  },
   lastLogin: {
     type: Date
   },

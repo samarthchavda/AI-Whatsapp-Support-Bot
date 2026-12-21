@@ -82,7 +82,11 @@ exports.onboardCustomer = async (req, res) => {
       resolvedPlan = await PricingPlan.findOne({ name: pName }) || await PricingPlan.findOne({ slug: pName });
     }
 
-    const finalPlanName = resolvedPlan ? resolvedPlan.name : (subscriptionPlan ? normalizePlanName(subscriptionPlan) : 'starter');
+    if (!resolvedPlan || resolvedPlan.isActive === false) {
+      return res.status(400).json({ success: false, error: 'Choose one of the current plans for this merchant.' });
+    }
+
+    const finalPlanName = resolvedPlan.name;
     const finalMonthlyPrice = monthlyPrice !== undefined ? Number(monthlyPrice) : (resolvedPlan?.monthlyPrice || 1499);
     const finalCycle = billingCycle === 'yearly' ? 'yearly' : 'monthly';
     const finalTokensLimit = geminiTokensLimit !== undefined ? Number(geminiTokensLimit) : (resolvedPlan?.usageLimits?.geminiTokensPerMonth || 50000);
@@ -112,6 +116,11 @@ exports.onboardCustomer = async (req, res) => {
       endDate.setDate(endDate.getDate() + 30);
     }
 
+    if (status === 'trial') {
+      endDate.setTime(startDate.getTime() + (Number(resolvedPlan.trialDays) || 14) * 24 * 60 * 60 * 1000);
+    }
+    const hasPeriod = status === 'active' || status === 'trial';
+
     const { resolveCountryForMerchant, getCountryInfo } = require('../../utils/countryCatalog');
     const resolvedCountry = resolveCountryForMerchant({ country, businessPhone: phoneNumber });
 
@@ -130,8 +139,8 @@ exports.onboardCustomer = async (req, res) => {
       pricingPlanId: resolvedPlan?._id || undefined,
       billingCycle: finalCycle,
       subscriptionStatus: status,
-      subscriptionStartDate: status === 'active' ? startDate : undefined,
-      subscriptionEndDate: status === 'active' ? endDate : undefined,
+      subscriptionStartDate: hasPeriod ? startDate : undefined,
+      subscriptionEndDate: hasPeriod ? endDate : undefined,
       monthlyPrice: finalMonthlyPrice,
       customDiscount: customDiscount ? Number(customDiscount) : 0,
       geminiTokensLimit: finalTokensLimit,

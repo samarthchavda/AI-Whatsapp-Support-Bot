@@ -10,6 +10,7 @@ const {
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const auditLogService = require('../../services/auditLogService');
+const { accountSnapshot, recordAccountChange } = require('../../services/accountChangeService');
 const { resetRateLimitKey, incrementRateLimitKey } = require('../../middleware/mongoRateLimiter');
 
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -794,6 +795,7 @@ exports.upgradePlan = async (req, res) => {
       });
     }
 
+    const before = accountSnapshot(admin);
     let discountPercent = 0;
     if (couponCode) {
       const Coupon = require('../../models/Coupon');
@@ -834,6 +836,7 @@ exports.upgradePlan = async (req, res) => {
     admin.subscriptionEndDate = endDate;
 
     await admin.save();
+    await recordAccountChange({ req, user: admin, before, action: 'account_plan_changed' });
 
     res.json({
       success: true,
@@ -901,7 +904,7 @@ exports.updateProfile = async (req, res) => {
       if (!isAllowed) {
         return res.status(403).json({
           success: false,
-          error: 'Custom Branding (White-Labeling) is only available on the Scale plan. Please upgrade your subscription to unlock this feature.'
+          error: 'Custom Branding (White-Labeling) is not included in your plan. Contact Kwickbot support to ask for it.'
         });
       }
       admin.customBranding = {
@@ -1422,6 +1425,7 @@ exports.verifyRazorpayPayment = async (req, res) => {
     const tokensLimit = planDetails.usageLimits?.geminiTokensPerMonth ?? 50000;
     const durationDays = cycle === 'yearly' ? 365 : 30;
 
+    const before = accountSnapshot(admin);
     // Save price snapshot and update admin subscription details
     admin.pricingPlanId = planDetails._id;
     admin.subscriptionPlan = planDetails.name;
@@ -1453,6 +1457,13 @@ exports.verifyRazorpayPayment = async (req, res) => {
       payment: rzpPayment
     });
     const amountPaid = invoice.totalAmount;
+    await recordAccountChange({
+      req,
+      user: admin,
+      before,
+      action: 'account_payment_applied',
+      extra: { invoiceNumber: invoice.invoiceNumber, amountPaid }
+    });
 
     // Count one use of the applied coupon or offer (super admin pricing service, if set up)
     require('../../services/superAdminPricingHook').recordRedemption(orderNotes.couponCode);

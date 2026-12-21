@@ -8,10 +8,8 @@ import {
   FaLock,
   FaBuilding,
   FaPhone,
-  FaLayerGroup,
   FaShieldAlt,
   FaWhatsapp,
-  FaNetworkWired,
   FaCheckCircle,
   FaArrowLeft,
   FaArrowRight,
@@ -26,45 +24,25 @@ import {
 import './CustomerOnboardWizard.css';
 import { COUNTRIES, detectCountryFromPhone } from '../../../utils/countryCatalog';
 
-const SOLUTION_CATEGORIES = [
-  {
-    id: 'kwickbot_crm',
-    name: 'E-commerce & Store CRM',
-    description: 'Shopify, WooCommerce, abandoned carts, order updates, and automated customer support.',
-    icon: FaBuilding,
-    color: '#0284c7'
-  },
-  {
-    id: 'crm_integration',
-    name: 'CRM Integration',
-    description: 'WhatsApp messaging, templates, live chat, and broadcasts for merchants.',
-    icon: FaNetworkWired,
-    color: '#0d9488'
-  },
-  {
-    id: 'whatsapp_api',
-    name: 'WhatsApp API',
-    description: 'High-throughput developer platform, REST API keys, custom webhooks, and template APIs.',
-    icon: FaWhatsapp,
-    color: '#8b5cf6'
-  },
-  {
-    id: 'enterprise_custom',
-    name: 'Enterprise Custom',
-    description: 'Custom bespoke workflows, dedicated SLAs, white-labeling, and tailored permissions.',
-    icon: FaShieldAlt,
-    color: '#f59e0b'
-  }
-];
+// The plans offered to new merchants
+const CURRENT_PLANS = ['free_trial', 'growth', 'premium'];
+
+const planFields = (plan, billingCycle) => ({
+  pricingPlanId: plan._id,
+  subscriptionPlan: plan.name,
+  billingCycle,
+  monthlyPrice: billingCycle === 'yearly' && plan.yearlyPrice ? Math.round((plan.yearlyPrice / 12) * 100) / 100 : plan.monthlyPrice,
+  allowedPages: Array.isArray(plan.allowedPages) ? [...plan.allowedPages] : [],
+  geminiTokensLimit: plan.usageLimits?.geminiTokensPerMonth ?? 50000
+});
 
 const STEPS = [
   { step: 1, title: 'Merchant Account', icon: FaUser },
-  { step: 2, title: 'Solution Type', icon: FaLayerGroup },
-  { step: 3, title: 'Plan & Billing', icon: FaTag },
-  { step: 4, title: 'Access & Overrides', icon: FaShieldAlt },
-  { step: 5, title: 'WhatsApp Setup', icon: FaWhatsapp },
-  { step: 6, title: 'Review & Verify', icon: FaSlidersH },
-  { step: 7, title: 'Activation Mode', icon: FaCheckCircle }
+  { step: 2, title: 'Plan & Billing', icon: FaTag },
+  { step: 3, title: 'Access & Overrides', icon: FaShieldAlt },
+  { step: 4, title: 'WhatsApp Setup', icon: FaWhatsapp },
+  { step: 5, title: 'Review & Verify', icon: FaSlidersH },
+  { step: 6, title: 'Activation Mode', icon: FaCheckCircle }
 ];
 
 export default function CustomerOnboardWizard() {
@@ -87,30 +65,27 @@ export default function CustomerOnboardWizard() {
     phoneNumber: '',
     country: 'IN',
 
-    // Step 2: Solution
-    solutionType: 'crm_integration',
-
-    // Step 3: Plan
+    // Step 2: Plan
     pricingPlanId: '',
-    subscriptionPlan: 'crm_connect',
+    subscriptionPlan: '',
     billingCycle: 'monthly',
-    monthlyPrice: 2999,
+    monthlyPrice: 0,
     customDiscount: 0,
     geminiTokensLimit: 100000,
 
-    // Step 4: Permissions & Overrides
-    customPermissionProfile: 'crm_connect',
+    // Step 3: Permissions & Overrides
+    customPermissionProfile: '', // empty: pages follow the plan
     allowedPages: [],
     allowedPermissions: [],
     deniedPages: [],
     deniedPermissions: [],
 
-    // Step 5: WhatsApp
+    // Step 4: WhatsApp
     whatsappPhoneNumber: '',
     wabaId: '',
     phoneNumberId: '',
 
-    // Step 7: Activation
+    // Step 6: Activation
     isDraft: false,
     subscriptionStatus: 'active',
     sendWelcomeEmail: true
@@ -131,7 +106,10 @@ export default function CustomerOnboardWizard() {
       ]);
 
       if (plansRes.data.success) {
-        setPlans(plansRes.data.data);
+        const current = (plansRes.data.data || []).filter(p => p.isActive !== false && CURRENT_PLANS.includes(p.name));
+        setPlans(current);
+        const firstPlan = current.find(p => p.name === 'growth') || current[0];
+        if (firstPlan) setFormData(prev => (prev.pricingPlanId ? prev : { ...prev, ...planFields(firstPlan, prev.billingCycle) }));
       }
       if (profilesRes.data.success) {
         setProfiles(profilesRes.data.data);
@@ -151,37 +129,11 @@ export default function CustomerOnboardWizard() {
     loadData();
   }, [loadData]);
 
-  // When solution type changes, auto-select first matching plan and profile
-  const handleSolutionTypeChange = (catId) => {
-    const matchingPlans = plans.filter(p => p.category === catId && !['starter', 'growth', 'scale'].includes(String(p.name || '').toLowerCase()));
-    const firstPlan = matchingPlans[0];
-    const matchingProfile = profiles.find(p => p.category === catId);
-
-    setFormData(prev => ({
-      ...prev,
-      solutionType: catId,
-      pricingPlanId: firstPlan?._id || '',
-      subscriptionPlan: firstPlan?.name || '',
-      monthlyPrice: firstPlan?.monthlyPrice || 0,
-      customPermissionProfile: firstPlan?.permissionProfile || matchingProfile?.key || 'default',
-      allowedPages: firstPlan?.allowedPages || []
-    }));
-  };
-
   // When plan changes, update prices and defaults
-  const handlePlanChange = (planId) => {
+  const handlePlanChange = (planId, billingCycle = formData.billingCycle) => {
     const plan = plans.find(p => p._id === planId);
     if (!plan) return;
-
-    setFormData(prev => ({
-      ...prev,
-      pricingPlanId: plan._id,
-      subscriptionPlan: plan.name,
-      monthlyPrice: prev.billingCycle === 'yearly' && plan.yearlyPrice ? Math.round(plan.yearlyPrice / 12) : plan.monthlyPrice,
-      customPermissionProfile: plan.permissionProfile || 'default',
-      allowedPages: Array.isArray(plan.allowedPages) ? [...plan.allowedPages] : [],
-      geminiTokensLimit: plan.usageLimits?.geminiTokensPerMonth || 50000
-    }));
+    setFormData(prev => ({ ...prev, ...planFields(plan, billingCycle) }));
   };
 
   // Step Navigation Validation
@@ -197,6 +149,10 @@ export default function CustomerOnboardWizard() {
         setError('Please enter a valid email address.');
         return;
       }
+    }
+    if (currentStep === 2 && !formData.pricingPlanId) {
+      setError('Choose a plan for this merchant.');
+      return;
     }
     setCurrentStep(prev => Math.min(prev + 1, STEPS.length));
   };
@@ -229,9 +185,6 @@ export default function CustomerOnboardWizard() {
       setSubmitting(false);
     }
   };
-
-  // Filtered plans for chosen solution type
-  const availablePlans = plans.filter(p => p.category === formData.solutionType && !['starter', 'growth', 'scale'].includes(String(p.name || '').toLowerCase()));
 
   // Calculate final discounted price
   const basePrice = Number(formData.monthlyPrice) || 0;
@@ -465,43 +418,14 @@ export default function CustomerOnboardWizard() {
               </div>
             )}
 
-            {/* STEP 2: SOLUTION CATEGORY */}
+            {/* STEP 2: PLAN & BILLING */}
             {currentStep === 2 && (
               <div className="onboard-step-content">
-                <h2 className="onboard-step-title">Step 2: Choose Solution Category</h2>
-                <p className="onboard-step-desc">Select the primary product tier matching this customer's operational requirements:</p>
-
-                <div className="onboard-solution-grid">
-                  {SOLUTION_CATEGORIES.map(cat => {
-                    const isSelected = formData.solutionType === cat.id;
-                    const IconComp = cat.icon;
-                    return (
-                      <div
-                        key={cat.id}
-                        className={`onboard-solution-card ${isSelected ? 'selected' : ''}`}
-                        onClick={() => handleSolutionTypeChange(cat.id)}
-                      >
-                        <div className="onboard-solution-icon" style={{ color: cat.color, background: `${cat.color}15` }}>
-                          <IconComp />
-                        </div>
-                        <h3 className="onboard-solution-title">{cat.name}</h3>
-                        <p className="onboard-solution-desc">{cat.description}</p>
-                        {isSelected && <div className="onboard-selected-tag"><FaCheck /> Selected</div>}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* STEP 3: PLAN & BILLING */}
-            {currentStep === 3 && (
-              <div className="onboard-step-content">
-                <h2 className="onboard-step-title">Step 3: Pricing Plan & Commercials</h2>
-                <p className="onboard-step-desc">Select a specific plan for the <strong>{SOLUTION_CATEGORIES.find(c => c.id === formData.solutionType)?.name}</strong> category:</p>
+                <h2 className="onboard-step-title">Step 2: Pricing Plan & Commercials</h2>
+                <p className="onboard-step-desc">Select a plan for this merchant:</p>
 
                 <div className="onboard-plans-grid">
-                  {availablePlans.map(p => {
+                  {plans.map(p => {
                     const isSelected = formData.pricingPlanId === p._id || formData.subscriptionPlan === p.name;
                     return (
                       <div
@@ -531,7 +455,7 @@ export default function CustomerOnboardWizard() {
                     <label>Billing Cycle</label>
                     <select
                       value={formData.billingCycle}
-                      onChange={(e) => setFormData({ ...formData, billingCycle: e.target.value })}
+                      onChange={(e) => handlePlanChange(formData.pricingPlanId, e.target.value)}
                     >
                       <option value="monthly">Monthly Recurring</option>
                       <option value="yearly">Yearly (Annual Contract)</option>
@@ -568,10 +492,10 @@ export default function CustomerOnboardWizard() {
               </div>
             )}
 
-            {/* STEP 4: ACCESS & PERMISSION OVERRIDES */}
-            {currentStep === 4 && (
+            {/* STEP 3: ACCESS & PERMISSION OVERRIDES */}
+            {currentStep === 3 && (
               <div className="onboard-step-content">
-                <h2 className="onboard-step-title">Step 4: Permission Profile & Customer Overrides</h2>
+                <h2 className="onboard-step-title">Step 3: Permission Profile & Customer Overrides</h2>
                 <p className="onboard-step-desc">Configure the base profile and optional merchant-specific access overrides:</p>
 
                 <div className="onboard-form-grid">
@@ -581,6 +505,7 @@ export default function CustomerOnboardWizard() {
                       value={formData.customPermissionProfile}
                       onChange={(e) => setFormData({ ...formData, customPermissionProfile: e.target.value })}
                     >
+                      <option value="">Use plan default</option>
                       {profiles.map(prof => (
                         <option key={prof._id} value={prof.key}>
                           {prof.name} ({prof.key}) - {prof.category}
@@ -591,7 +516,7 @@ export default function CustomerOnboardWizard() {
                 </div>
 
                 <div className="onboard-profile-summary-box">
-                  <h4>Selected Profile: <code>{formData.customPermissionProfile}</code></h4>
+                  <h4>Selected Profile: <code>{formData.customPermissionProfile || 'Plan default'}</code></h4>
                   <p>
                     This merchant will inherit defaults from this profile. You can also grant custom page access overrides or restrict specific modules below.
                   </p>
@@ -625,10 +550,10 @@ export default function CustomerOnboardWizard() {
               </div>
             )}
 
-            {/* STEP 5: WHATSAPP SETUP */}
-            {currentStep === 5 && (
+            {/* STEP 4: WHATSAPP SETUP */}
+            {currentStep === 4 && (
               <div className="onboard-step-content">
-                <h2 className="onboard-step-title">Step 5: WhatsApp Cloud API Setup (Optional)</h2>
+                <h2 className="onboard-step-title">Step 4: WhatsApp Cloud API Setup (Optional)</h2>
                 <p className="onboard-step-desc">Configure the merchant's Meta Cloud API credentials or leave blank to connect later from the merchant dashboard:</p>
 
                 <div className="onboard-form-grid" data-lpignore="true">
@@ -676,10 +601,10 @@ export default function CustomerOnboardWizard() {
               </div>
             )}
 
-            {/* STEP 6: REVIEW & VERIFY */}
-            {currentStep === 6 && (
+            {/* STEP 5: REVIEW & VERIFY */}
+            {currentStep === 5 && (
               <div className="onboard-step-content">
-                <h2 className="onboard-step-title">Step 6: Verification & Summary Checklist</h2>
+                <h2 className="onboard-step-title">Step 5: Verification & Summary Checklist</h2>
                 <p className="onboard-step-desc">Review the configuration before activating the customer:</p>
 
                 <div className="onboard-review-grid">
@@ -693,7 +618,6 @@ export default function CustomerOnboardWizard() {
 
                   <div className="onboard-review-card">
                     <h4>Plan & Commercials</h4>
-                    <p><strong>Solution:</strong> {formData.solutionType}</p>
                     <p><strong>Plan:</strong> {formData.subscriptionPlan}</p>
                     <p><strong>Billing:</strong> {formData.billingCycle}</p>
                     <p><strong>Price:</strong> ₹{finalPrice} / month</p>
@@ -701,7 +625,7 @@ export default function CustomerOnboardWizard() {
 
                   <div className="onboard-review-card">
                     <h4>Permissions</h4>
-                    <p><strong>Profile:</strong> {formData.customPermissionProfile}</p>
+                    <p><strong>Profile:</strong> {formData.customPermissionProfile || 'Plan default'}</p>
                     <p><strong>Pages Enabled:</strong> {formData.allowedPages?.length || 'Default'} modules</p>
                   </div>
 
@@ -713,10 +637,10 @@ export default function CustomerOnboardWizard() {
               </div>
             )}
 
-            {/* STEP 7: ACTIVATION MODE */}
-            {currentStep === 7 && (
+            {/* STEP 6: ACTIVATION MODE */}
+            {currentStep === 6 && (
               <div className="onboard-step-content">
-                <h2 className="onboard-step-title">Step 7: Final Activation & Notifications</h2>
+                <h2 className="onboard-step-title">Step 6: Final Activation & Notifications</h2>
                 <p className="onboard-step-desc">Choose how the merchant account should be published and activated:</p>
 
                 <div className="onboard-activation-options">

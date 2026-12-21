@@ -17,7 +17,7 @@ import { CATEGORIES, FEATURE_GROUPS, LIMIT_GROUPS, emptyPlan, yearlySaving } fro
 // PUT /plans/:id). The page list and permission profiles are read from the main backend.
 const PAGE_GROUP_LABELS = {
   kwickbot_crm: 'E-commerce pages',
-  crm_integration: 'CRM pages',
+  crm_integration: 'WhatsApp pages',
   whatsapp_api: 'WhatsApp API pages',
   account_shared: 'Account pages'
 };
@@ -203,7 +203,7 @@ export default function PlanEditor() {
             hint={subscribers > 0 ? 'Locked: merchants are subscribed under this name' : 'Lowercase, used by the system. Leave empty to use the plan name'}
             disabled={subscribers > 0}
           />
-          <SelectField label="Type" value={plan.category} options={CATEGORIES} onChange={(e) => set({ category: e.target.value })} />
+          {CATEGORIES.length > 1 && <SelectField label="Type" value={plan.category} options={CATEGORIES} onChange={(e) => set({ category: e.target.value })} />}
           <Field label="Badge" value={plan.badge} onChange={(e) => set({ badge: e.target.value })} placeholder="Optional, e.g. Best value" />
           <div className="sa-span-all">
             <Field label="Short description" value={plan.shortDescription} onChange={(e) => set({ shortDescription: e.target.value })} placeholder="One line shown under the plan name" />

@@ -230,6 +230,21 @@
     "summary": "Get user details"
   },
   {
+    "method": "post",
+    "path": "/api/super-admin/users/{id}/trial-followup",
+    "summary": "Email a merchant whose trial ended or is ending"
+  },
+  {
+    "method": "post",
+    "path": "/api/super-admin/users/{id}/toggle-test-account",
+    "summary": "Mark or unmark a merchant as a test account"
+  },
+  {
+    "method": "get",
+    "path": "/api/super-admin/users/{id}/changes",
+    "summary": "Get a merchant's plan, price and status changes"
+  },
+  {
     "method": "get",
     "path": "/api/super-admin/users/{id}/effective-access",
     "summary": "Get user effective access"

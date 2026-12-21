@@ -15,6 +15,10 @@ const whatsappCloudAPI = require('../../services/whatsappCloudAPI');
 const crypto = require('crypto');
 const { normalizePlanName } = require('../../config/planConstants');
 const { resolvePlanAssignment } = require('../../services/planAssignmentService');
+const { accountSnapshot, recordAccountChange, getAccountHistory, billingFlags } = require('../../services/accountChangeService');
+
+const { sendTrialFollowUp } = require('../../services/trialFollowUpService');
+const { logAction } = require('../../services/auditLogService');
 
 // Middleware to check super admin role
 exports.requireSuperAdmin = (req, res, next) => {
@@ -49,11 +53,35 @@ exports.getAllUsers = async (req, res) => {
       if (key) revenueMap[key] = (revenueMap[key] || 0) + (inv.totalAmount || 0);
     });
 
-    // Attach actualRevenue to each user
-    const usersWithRevenue = users.map(u => ({
-      ...u.toObject(),
-      actualRevenue: revenueMap[u._id.toString()] || 0
-    }));
+    const PricingPlan = require('../../models/PricingPlan');
+    const plans = await PricingPlan.find({}).select('name monthlyPrice yearlyPrice usageLimits.maxAiRepliesPerMonth').lean();
+    const stores = await Integration.find({ adminId: { $in: adminIds }, isActive: true }).select('adminId platform').lean();
+    const storesByAdmin = {};
+    stores.forEach(s => { (storesByAdmin[s.adminId] = storesByAdmin[s.adminId] || new Set()).add(s.platform); });
+
+    // One WhatsApp number live on two accounts means incoming messages reach neither
+    const numberOwners = {};
+    users.forEach(u => {
+      if (!u.whatsappConnected) return;
+      const live = new Set((u.whatsappConnections || []).filter(c => c.isActive !== false).map(c => c.phoneNumberId));
+      if (u.whatsappPhoneNumberId) live.add(u.whatsappPhoneNumberId);
+      live.forEach(id => { (numberOwners[id] = numberOwners[id] || new Set()).add(u._id.toString()); });
+    });
+    const sharedNumberAccounts = new Set(Object.values(numberOwners).filter(o => o.size > 1).flatMap(o => [...o]));
+    const planByName = Object.fromEntries(plans.map(p => [p.name, p]));
+
+    // Attach actualRevenue and billing flags to each user
+    const usersWithRevenue = users.map(u => {
+      const paid = revenueMap[u._id.toString()] || 0;
+      return {
+        ...u.toObject(),
+        actualRevenue: paid,
+        connectedStores: [...(storesByAdmin[u._id] || [])],
+        sharedWhatsappNumber: sharedNumberAccounts.has(u._id.toString()),
+        aiReplyLimit: planByName[u.subscriptionPlan]?.usageLimits?.maxAiRepliesPerMonth ?? null,
+        billingFlags: billingFlags(u, { paid, plan: planByName[u.subscriptionPlan] || null })
+      };
+    });
 
     res.json({
       success: true,
@@ -65,6 +93,20 @@ exports.getAllUsers = async (req, res) => {
       success: false,
       error: 'Failed to fetch users'
     });
+  }
+};
+
+// Plan, price and status changes for one merchant, newest first
+exports.getUserChangeHistory = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!/^[0-9a-fA-F]{24}$/.test(String(id))) {
+      return res.status(400).json({ success: false, error: 'Invalid merchant id' });
+    }
+    res.json({ success: true, data: await getAccountHistory(id) });
+  } catch (error) {
+    console.error('Error fetching account change history:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch change history' });
   }
 };
 
@@ -177,9 +219,20 @@ exports.getUserDetails = async (req, res) => {
       daysUntilExpiry = Math.ceil((endDate - now) / (1000 * 60 * 60 * 24));
     }
 
+    // Same billing flags as the merchants list
+    const Invoice = require('../../models/Invoice');
+    const PricingPlan = require('../../models/PricingPlan');
+    const [paidInvoices, plan] = await Promise.all([
+      Invoice.find({ customerId: id, $or: [{ paymentStatus: 'completed' }, { status: 'paid' }] }).select('totalAmount').lean(),
+      PricingPlan.findOne({ name: user.subscriptionPlan }).select('monthlyPrice yearlyPrice').lean()
+    ]);
+    const paid = paidInvoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+
     const { resolveCountryForMerchant } = require('../../utils/countryCatalog');
     const userPayload = user.toObject();
     userPayload.country = resolveCountryForMerchant({ country: user.country, businessPhone: user.businessPhone });
+
+    userPayload.billingFlags = billingFlags(user, { paid, plan });
 
     res.json({
       success: true,
@@ -224,6 +277,7 @@ exports.updateUserSubscription = async (req, res) => {
         error: 'User not found'
       });
     }
+    const before = accountSnapshot(user);
 
     // Update subscription & regional fields
     if (subscriptionPlan) {
@@ -270,6 +324,7 @@ exports.updateUserSubscription = async (req, res) => {
     }
 
     await user.save();
+    await recordAccountChange({ req, user, before, action: 'account_plan_changed' });
 
     // Emit real-time Socket.IO notification for instant frontend plan sync
     const io = req.io || req.app?.get('io') || global.io;
@@ -424,12 +479,14 @@ exports.toggleUserStatus = async (req, res) => {
         error: 'User not found'
       });
     }
+    const before = accountSnapshot(user);
 
     user.isActive = !user.isActive;
     if (!user.isActive) {
       user.refreshTokens = [];
     }
     await user.save();
+    await recordAccountChange({ req, user, before, action: 'account_status_changed' });
 
     res.json({
       success: true,
@@ -446,6 +503,38 @@ exports.toggleUserStatus = async (req, res) => {
 };
 
 // Toggle user WhatsApp Web Bot scanner access
+exports.sendTrialFollowUp = async (req, res) => {
+  try {
+    const { user, sentAt } = await sendTrialFollowUp(req.params.id, { req });
+    await logAction({
+      action: 'account_trial_followup_sent',
+      actor: req.admin,
+      target: String(user._id),
+      details: { merchant: user.businessName || user.email, changes: [] },
+      req
+    });
+    res.json({ success: true, data: { trialFollowUpSentAt: sentAt } });
+  } catch (error) {
+    if (!error.status) console.error('Error sending trial follow-up:', error);
+    res.status(error.status || 500).json({ success: false, error: error.status ? error.message : 'Failed to send the follow-up' });
+  }
+};
+
+exports.toggleTestAccount = async (req, res) => {
+  try {
+    const user = await Admin.findById(req.params.id);
+    if (!user) return res.status(404).json({ success: false, error: 'User not found' });
+    const before = accountSnapshot(user);
+    user.isTestAccount = !user.isTestAccount;
+    await user.save();
+    await recordAccountChange({ req, user, before, action: 'account_test_flag_changed' });
+    res.json({ success: true, data: { isTestAccount: user.isTestAccount } });
+  } catch (error) {
+    console.error('Error changing test account flag:', error);
+    res.status(500).json({ success: false, error: 'Failed to change the test account flag' });
+  }
+};
+
 exports.toggleUserWebBot = async (req, res) => {
   try {
     const { id } = req.params;
@@ -542,7 +631,7 @@ exports.toggleUserWooCommerce = async (req, res) => {
 exports.getGlobalAnalytics = async (req, res) => {
   try {
     // Get all non-super-admin users
-    const allUsers = await Admin.find({ role: { $ne: 'super_admin' } });
+    const allUsers = await Admin.find({ role: { $ne: 'super_admin' }, isTestAccount: { $ne: true } });
 
     // Calculate total revenue from actual completed subscription payments/invoices
     const Invoice = require('../../models/Invoice');
@@ -574,12 +663,11 @@ exports.getGlobalAnalytics = async (req, res) => {
     const totalMessagesProcessed = Math.max(counterMessagesSum, actualConversationMessages);
 
     // Count users by plan
-    const usersByPlan = {
-      starter: allUsers.filter(u => u.subscriptionPlan === 'starter').length,
-      professional: allUsers.filter(u => u.subscriptionPlan === 'professional').length,
-      enterprise: allUsers.filter(u => u.subscriptionPlan === 'enterprise').length,
-      custom: allUsers.filter(u => u.subscriptionPlan === 'custom').length
-    };
+    const usersByPlan = { free_trial: 0, growth: 0, premium: 0 };
+    allUsers.forEach(u => {
+      const plan = u.subscriptionPlan || 'none';
+      usersByPlan[plan] = (usersByPlan[plan] || 0) + 1;
+    });
 
     // Count users by status
     const usersByStatus = {
@@ -773,6 +861,7 @@ exports.createCustomPlan = async (req, res) => {
         error: 'User not found'
       });
     }
+    const before = accountSnapshot(user);
 
     user.subscriptionPlan = 'custom';
     user.monthlyPrice = monthlyPrice;
@@ -780,6 +869,7 @@ exports.createCustomPlan = async (req, res) => {
     user.businessName = planName; // Store custom plan name in business name
     
     await user.save();
+    await recordAccountChange({ req, user, before, action: 'account_plan_changed' });
 
     res.json({
       success: true,
@@ -816,9 +906,11 @@ exports.applyDiscount = async (req, res) => {
         error: 'User not found'
       });
     }
+    const before = accountSnapshot(user);
 
     user.customDiscount = discount;
     await user.save();
+    await recordAccountChange({ req, user, before, action: 'account_discount_changed' });
 
     res.json({
       success: true,
@@ -1953,7 +2045,6 @@ exports.deleteLead = async (req, res) => {
 // Convert Lead to Registered Client/Merchant
 exports.convertLeadToClient = async (req, res) => {
   try {
-    const { subscriptionPlan = 'starter', monthlyPrice = 1499, geminiTokensLimit = 50000 } = req.body;
     const lead = await Lead.findById(req.params.id);
 
     if (!lead) {
@@ -1974,6 +2065,12 @@ exports.convertLeadToClient = async (req, res) => {
       return res.status(400).json({ success: false, error: 'An account with this email address already exists' });
     }
 
+    const planAssignment = await resolvePlanAssignment({ ...req.body, subscriptionPlan: req.body?.subscriptionPlan || 'free_trial', subscriptionStatus: 'trial' });
+    if (!planAssignment.plan) {
+      return res.status(400).json({ success: false, error: 'Choose one of the current plans.' });
+    }
+    delete planAssignment.plan;
+
     // Generate random password
     const generatedPassword = crypto.randomBytes(8).toString('hex').slice(0, 12);
 
@@ -1985,11 +2082,7 @@ exports.convertLeadToClient = async (req, res) => {
       phone: lead.phone || '',
       businessName: lead.businessName,
       role: 'admin',
-      subscriptionPlan: subscriptionPlan.toLowerCase(),
-      subscriptionStatus: 'trial',
-      monthlyPrice,
-      geminiTokensLimit,
-      isActive: true
+      ...planAssignment
     });
 
     await newAdmin.save();
@@ -2205,61 +2298,8 @@ exports.alertUserConnectionOffline = async (req, res) => {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
 
-    const emailHtml = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <style>
-          body { font-family: 'Inter', Arial, sans-serif; background: #f3f4f6; margin: 0; padding: 0; }
-          .container { max-width: 600px; margin: 40px auto; background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.1); }
-          .header { background: #ef4444; padding: 30px; text-align: center; }
-          .header h1 { color: white; margin: 0; font-size: 24px; font-weight: 700; }
-          .content { padding: 40px; }
-          .content h2 { color: #1f2937; font-size: 20px; margin-bottom: 16px; }
-          .content p { color: #6b7280; line-height: 1.6; margin-bottom: 16px; }
-          .alert-box { background: #fef2f2; border: 1px solid #fee2e2; border-left: 4px solid #ef4444; padding: 20px; border-radius: 8px; margin: 24px 0; }
-          .alert-title { color: #991b1b; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
-          .alert-desc { color: #7f1d1d; font-size: 14px; margin: 0; }
-          .button { display: inline-block; background: #ef4444; color: white; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; margin: 20px 0; }
-          .footer { background: #f9fafb; padding: 20px; text-align: center; color: #9ca3af; font-size: 13px; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="header">
-            <h1>⚠️ WhatsApp Connection Interrupted</h1>
-          </div>
-          <div class="content">
-            <h2>Hello ${user.name},</h2>
-            <p>Our automated monitoring system detected that your Kwickbot WhatsApp chatbot integration has gone offline.</p>
-            
-            <div class="alert-box">
-              <div class="alert-title">Connection Status: Disconnected</div>
-              <p class="alert-desc">Your Meta access token has expired, or the connection credentials are invalid. While disconnected, your bot cannot automatically respond to incoming customers.</p>
-            </div>
-
-            <p>To resolve this, please log in to your dashboard, navigate to <strong>WA Connect</strong> under your accounts section, and reconnect your credentials.</p>
-            
-            <a href="${getFrontendUrl(req)}/dashboard/whatsapp-connect" class="button">Reconnect WhatsApp</a>
-
-            <p>Best regards,<br><strong>Kwickbot Support Team</strong></p>
-          </div>
-          <div class="footer">
-            <p>© ${new Date().getFullYear()} Kwickbot. All rights reserved.</p>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    const emailText = `Hello ${user.name},\n\nOur system detected that your Kwickbot WhatsApp connection has gone offline because your credentials could not be verified.\n\nWhile disconnected, your automated chatbot will not respond to customer queries. Please log in and reconnect your account:\n${getFrontendUrl(req)}/dashboard/whatsapp-connect\n\nBest regards,\nKwickbot Support Team`;
-
-    await emailService.sendEmail({
-      to: user.email,
-      subject: '⚠️ ACTION REQUIRED: Your WhatsApp connection is offline',
-      html: emailHtml,
-      text: emailText
-    });
+    const { sendWhatsappOfflineAlert } = require('../../services/whatsappOfflineAlert');
+    await sendWhatsappOfflineAlert(user, { req });
 
     res.json({
       success: true,

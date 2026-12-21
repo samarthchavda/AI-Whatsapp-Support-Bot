@@ -5,6 +5,9 @@ const { addBroadcastToQueue } = require('./broadcastQueue');
 // Store scheduled tasks
 const scheduledTasks = new Map();
 
+const MAX_REMINDER_ATTEMPTS = 3;
+const REMINDER_RETRY_MINUTES = [30, 120];
+
 // Helper to check and send reminders for abandoned carts
 async function checkAbandonedCarts() {
   try {
@@ -26,7 +29,9 @@ async function checkAbandonedCarts() {
     // 2. abandonedAt is between 24 hours ago and 30 minutes ago
     const abandonedCarts = await AbandonedCart.find({
       status: 'abandoned',
-      abandonedAt: { $gte: twentyFourHoursAgo, $lte: thirtyMinutesAgo }
+      abandonedAt: { $gte: twentyFourHoursAgo, $lte: thirtyMinutesAgo },
+      reminderAttempts: { $not: { $gte: MAX_REMINDER_ATTEMPTS } },
+      $or: [{ nextReminderAt: null }, { nextReminderAt: { $lte: now } }]
     });
 
     if (abandonedCarts.length > 0) {
@@ -61,9 +66,19 @@ async function checkAbandonedCarts() {
         if (result.success) {
           console.log(`✅ Cart recovery reminder sent successfully for cart ${cart.cartId}`);
         } else {
-          // Release the claim so the next run can retry (same behaviour as before)
-          await AbandonedCart.updateOne({ _id: cart._id, status: 'reminder_sent' }, { $set: { status: 'abandoned' }, $unset: { reminderSentAt: 1 } });
-          console.error(`❌ Failed to send cart recovery reminder for cart ${cart.cartId}:`, result.error);
+          // Release the claim so a later run can retry, up to the attempt limit
+          const attempts = (cart.reminderAttempts || 0) + 1;
+          const waitMinutes = REMINDER_RETRY_MINUTES[attempts - 1] || 0;
+          await AbandonedCart.updateOne({ _id: cart._id, status: 'reminder_sent' }, {
+            $set: {
+              status: 'abandoned',
+              reminderAttempts: attempts,
+              nextReminderAt: new Date(Date.now() + waitMinutes * 60 * 1000),
+              lastReminderError: String(result.error || 'Unknown error').slice(0, 300)
+            },
+            $unset: { reminderSentAt: 1 }
+          });
+          console.error(`❌ Cart recovery reminder failed for cart ${cart.cartId} (try ${attempts} of ${MAX_REMINDER_ATTEMPTS}):`, result.error);
         }
       } catch (err) {
         console.error(`Error processing cart recovery for cart ${candidate.cartId}:`, err);
